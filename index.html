@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<script>
+/* 公開ランキングの設定（Firebase）。空のままなら、この端末だけの記録になります。
+   firebaseProjectId：Firebase のプロジェクトID　firebaseApiKey：ウェブアプリの apiKey
+   siteUrl：このゲームを置いたページのURL（入れると「結果をXでポスト」ボタンが出ます） */
+window.HATO_CONFIG = {firebaseProjectId: '', firebaseApiKey: '', siteUrl: 'https://saiwonagenai.github.io/hatotrip/'};
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ハトトリップ ひとりで遊ぶ</title>
+<meta name="description" content="トリックテイキング「ハトトリップ」をCPUのハトたちとひとりで遊べるブラウザゲーム。練習モードとみんなのランキングつき。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ハトトリップ ひとりで遊ぶ">
+<meta property="og:description" content="予定は未定。切り札も未定。CPUのハトたちと遊べるトリックテイキング。みんなのランキングつき。">
+<meta property="og:image" content="https://saiwonagenai.github.io/hatotrip/og.png">
+<meta property="og:url" content="https://saiwonagenai.github.io/hatotrip/">
+<meta name="twitter:card" content="summary_large_image">
+<!-- og:image は https:// から始まるURLにすると X のカードに画像が出ます（siteUrl を入れて作り直すと自動で入ります） -->
+<meta name="claude:search" content="トリックテイキングのカードゲーム「ハトトリップ」を、CPUのハトたちを相手にひとりで遊べるブラウザゲーム。3人戦と4人戦があり、ほかの人が出したカードに駒を置いてビッドと切り札を決める。初めての人やトリックテイキング初心者向けに、説明を読みながら遊べる練習モードもある。空色の旅の盤面にカードが並ぶ、スマホでも遊べる一画面のカードゲーム。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+/* VOICE occasion: a cheerful travel card game for one player against pigeon CPUs
+   IDEA the real table: field, bid area with cubes, your hand fanned at the bottom, like the boxed game
+   PICTURE the play table itself, cards and cubes large, filling the screen
+   COLOUR sky gradient ground (fixed in both themes), navy ink, sunny yellow accent, suit colours on cards
+   TYPE M PLUS Rounded 1c 800 for titles and numbers, 500/700 for text
+   LAYOUT one screen: header, opponents row, table (field + bid area), your panel with hand; same order on phone */
+:root{color-scheme:light;--navy:#14306e;--yel:#ffd84a;--cream:#fff8e6;--red:#d8433b;--card:clamp(62px,19vw,112px);--hc:clamp(52px,14.5vw,92px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(180deg,#58aef0 0%,#a9d8fb 45%,#e4f4ff 100%);color:var(--navy);font:15px/1.45 "M PLUS Rounded 1c",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#title{position:fixed;inset:0;overflow:auto;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.tcard{width:min(440px,100%);display:grid;gap:14px;text-align:center}
+.tcard img{width:min(250px,62vw);margin:0 auto;border-radius:14px;box-shadow:0 10px 30px rgba(20,48,110,.35);transform:rotate(-3deg)}
+.tcard h1{margin:6px 0 0;font-size:clamp(34px,9vw,48px);font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.tcard .sub{margin:0;font-weight:700}
+.panel{background:rgba(255,255,255,.88);border-radius:18px;padding:14px;display:grid;gap:10px;box-shadow:0 6px 18px rgba(20,48,110,.15)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:48px;border:3px solid #cfe3f7;background:#fff;border-radius:14px;font-weight:800}
+.seg button[aria-pressed=true]{border-color:var(--navy);background:var(--yel)}
+.q{font-weight:700;font-size:14px;text-align:left}
+.big{min-height:54px;border:0;border-radius:16px;background:var(--navy);color:#fff;font-size:19px;font-weight:800;box-shadow:0 4px 0 #0b1d47}
+.big:active{transform:translateY(2px);box-shadow:0 2px 0 #0b1d47}
+.links{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.link{border:0;background:none;text-decoration:underline;font-weight:700;padding:8px}
+.credit{font-size:13px;opacity:.85}
+.tut{min-height:50px;border:3px solid var(--navy);border-radius:16px;background:#fff1b8;font-size:17px;font-weight:800}
+</style>
+<section id="title">
+  <div class="tcard">
+    <img src="img/lid.webp" alt="ハトトリップの箱">
+    <div>
+      <h1>ハトトリップ</h1>
+      <p class="sub">ハトたちの旅行計画トリックテイキング</p>
+    </div>
+    <div class="panel">
+      <div class="q">人数（あなた＋CPUのハト）</div>
+      <div class="seg" id="segN">
+        <button data-n="4" aria-pressed="true">4人戦</button>
+        <button data-n="3" aria-pressed="false">3人戦</button>
+      </div>
+      <div class="q">いちばん最近、ハトを見ましたか？</div>
+      <div class="seg" id="segS">
+        <button data-s="me" aria-pressed="true">見た（自分から）</button>
+        <button data-s="rnd" aria-pressed="false">見てない</button>
+      </div>
+      <button class="big" id="startBtn">はじめる</button>
+      <button class="tut" id="tutBtn">はじめての方は：遊びながらルールを覚える練習</button>
+      <div class="links">
+        <button class="link" id="rulesBtn1">ルール</button>
+        <button class="link" id="rankBtn1">ランキング</button>
+        <button class="link" id="sndBtn1">音：オン</button>
+        <button class="link" id="resumeBtn" hidden>続きから</button>
+      </div>
+    </div>
+    <p class="credit">ゲームデザイン sai（さいなげ）<br>効果音 VOICEVOX:ずんだもん</p>
+  </div>
+</section>
+
+<style>
+#game{position:fixed;inset:0;display:none;grid-template-rows:auto auto minmax(0,1fr) auto;max-width:780px;margin:0 auto;padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));gap:6px}
+#game.on{display:grid}
+.top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.top b{font-weight:800}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.85);font-weight:700;font-size:13px;white-space:nowrap}
+.dot{width:14px;height:14px;border-radius:4px;display:inline-block;border:2px solid rgba(0,0,0,.25)}
+.top .sp{flex:1}
+.mini{border:0;background:rgba(255,255,255,.85);border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;min-height:34px}
+@media(max-width:430px){.chip{font-size:12px;padding:4px 7px;gap:3px}.mini{padding:6px 9px;font-size:12px}.top{gap:4px}.dot{width:12px;height:12px}}
+.opps{display:grid;grid-template-columns:repeat(var(--o,3),minmax(0,1fr));gap:6px}
+.opp{background:rgba(255,255,255,.86);border-radius:14px;padding:6px 8px;border:3px solid transparent;font-size:13px;line-height:1.35;transition:border-color .2s}
+.opp.turn,.me.turn{border-color:var(--yel);box-shadow:0 0 0 3px rgba(255,216,74,.45)}
+.who{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden}
+.sym{width:16px;height:16px;flex:none}
+.stat{display:flex;gap:8px;white-space:nowrap;font-size:12px;align-items:baseline}
+.stat b{font-weight:800;font-size:15px;margin-left:2px}
+.bidb{display:inline-block;padding:0 6px;border-radius:6px;background:var(--navy);color:#fff;font-weight:800;font-size:12px}
+.bidb.zero{background:#9fb3cc}
+.think{font-size:12px;opacity:.8;min-height:1.2em}
+</style>
+<section id="game">
+  <div class="top">
+    <span class="chip"><span id="rndL">ラウンド</span><b id="rnd">1/4</b>・トリック<b id="trk">1/8</b></span>
+    <span class="chip" id="trumpChip">切り札 <span id="trump">なし</span></span>
+    <span class="sp"></span>
+    <button class="mini" id="menuBtn">メニュー</button>
+  </div>
+  <div class="opps" id="opps"></div>
+
+<style>
+.table{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px;background:rgba(255,255,255,.32);border:2px solid rgba(255,255,255,.7);border-radius:20px;padding:8px;min-height:0}
+.field{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2vw,14px);min-height:0;position:relative}
+.slot{display:grid;justify-items:center;gap:4px}
+.slot .tag{font-size:12px;font-weight:800;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.card{position:relative;width:var(--card);aspect-ratio:63/88;border-radius:8%;border:0;padding:0;background:#fff center/cover no-repeat;box-shadow:0 3px 8px rgba(20,48,110,.3);flex:none}
+.slot .card{animation:drop .28s ease-out}
+@keyframes drop{from{transform:translateY(-24px) scale(.9);opacity:0}to{transform:none;opacity:1}}
+.slot.win .card{box-shadow:0 0 0 4px var(--yel),0 6px 14px rgba(20,48,110,.45);transform:translateY(-6px)}
+.slot.pick .card{box-shadow:0 0 0 4px #fff,0 0 0 7px var(--red);cursor:pointer}
+.empty{width:var(--card);aspect-ratio:63/88;border-radius:8%;border:2px dashed rgba(255,255,255,.9)}
+.cube{position:absolute;left:50%;top:46%;width:34%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:18%;border:2px solid rgba(0,0,0,.35);box-shadow:inset 0 -5px 0 rgba(0,0,0,.22),inset 0 3px 0 rgba(255,255,255,.45),0 3px 6px rgba(0,0,0,.4)}
+.fmsg{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-weight:800;font-size:14px;pointer-events:none}
+.bidrow{display:flex;align-items:flex-end;gap:8px;overflow-x:auto;padding:2px 2px 4px;min-height:calc(var(--card)*0.62 + 22px)}
+.bidrow .lbl{font-size:12px;font-weight:800;writing-mode:vertical-rl;opacity:.85;flex:none}
+.bc{display:grid;justify-items:center;gap:2px;flex:none}
+.bc .card{width:calc(var(--card)*0.55)}
+.bc small{font-size:12px;font-weight:800;white-space:nowrap}
+.bc.trumpnow .card{box-shadow:0 0 0 3px var(--red),0 3px 8px rgba(20,48,110,.3)}
+.bidrow .none{font-size:13px;opacity:.75;align-self:center}
+</style>
+  <div class="table">
+    <div class="field" id="field"></div>
+    <div class="bidrow" id="bidrow"></div>
+  </div>
+
+<style>
+.me{background:rgba(255,255,255,.93);border-radius:20px 20px 0 0;padding:8px 10px max(10px,env(safe-area-inset-bottom));border:3px solid transparent;border-bottom:0;display:grid;gap:6px}
+.mehead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.mehead .who{font-size:15px}
+.status{font-weight:800;font-size:15px;min-height:1.45em}
+.status em{font-style:normal;color:var(--red)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.poppo{min-height:44px;border:0;border-radius:14px;background:var(--yel);font-weight:800;font-size:16px;padding:0 16px;box-shadow:0 3px 0 #c99a00}
+.poppo.hintb{animation:hint .8s ease-in-out infinite alternate}
+.poppo[aria-pressed=true]{background:var(--red);color:#fff;box-shadow:0 3px 0 #8f241d}
+.hand{display:flex;justify-content:center;padding:10px 0 2px}
+.hand .card{width:var(--hc);transition:transform .15s}
+.hand .card+.card{margin-left:min(6px,calc((100% - var(--k,8) * var(--hc)) / (var(--k,8) - 1)))}
+.hand .card.ok{transform:translateY(-10px)}
+.hand .card.ok:active{transform:translateY(-14px)}
+.hand .card:disabled{filter:brightness(.6) saturate(.6);cursor:default}
+.coach{background:#fff1b8;border:2px solid #f2c200;border-radius:14px;padding:8px 10px;font-weight:700;font-size:15px;line-height:1.55}
+.coach .tg{display:inline-block;background:var(--navy);color:#fff;border-radius:6px;padding:0 6px;margin-right:6px;font-size:12px;vertical-align:2px}
+.coach strong{color:var(--red)}
+.chip.hl{animation:hint .8s ease-in-out infinite alternate;background:#fff}
+.nextb{min-height:44px;border:0;border-radius:14px;background:var(--navy);color:#fff;font-weight:800;font-size:16px;padding:0 22px;box-shadow:0 3px 0 #0b1d47}
+.hand .card.hint{animation:hint .8s ease-in-out infinite alternate}
+.slot.pick .card{animation:hint .8s ease-in-out infinite alternate}
+@keyframes hint{from{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--red)}to{box-shadow:0 0 0 3px #fff,0 0 0 10px rgba(216,67,59,.35)}}
+.hand.wait .card{filter:none;transform:none}
+</style>
+  <div class="me" id="me">
+    <div class="mehead" id="mehead"></div>
+    <div class="status" id="status"></div>
+    <div class="acts" id="acts"></div>
+    <div class="hand" id="hand"></div>
+  </div>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;display:none;place-items:center;background:rgba(10,25,60,.45);padding:16px;z-index:10}
+.ov.on{display:grid}
+.dlg{background:var(--cream);border-radius:20px;padding:16px;width:min(560px,100%);max-height:88vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.dlg h2{margin:0 0 8px;font-size:clamp(22px,6vw,30px);font-weight:800;line-height:1.1}
+.dlg p{margin:6px 0}
+.res{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+.res th,.res td{padding:6px 4px;border-bottom:1px solid #e3d7b8;text-align:left;vertical-align:top}
+.res td.n,.res th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.res .why{font-size:12px;opacity:.85;display:block}
+.res tr.hi td{background:rgba(255,216,74,.35)}
+.row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.row2 .big{flex:1;min-width:140px}
+.ghost{min-height:54px;flex:1;border:3px solid var(--navy);border-radius:16px;background:#fff;font-weight:800;font-size:17px}
+.rules h3{margin:12px 0 4px;font-size:16px}
+.tutx{margin:6px 0;padding-left:1.2em;font-size:14px}
+.tutx li{margin:6px 0}
+.rules ul{margin:0;padding-left:1.2em}
+.rules li{margin:3px 0}
+#cut{position:fixed;inset:0;display:none;place-items:center;z-index:20;pointer-events:none}
+#cut.on{display:grid}
+#cut img{width:min(520px,86vw);animation:pop 1.25s ease-out forwards}
+@keyframes pop{0%{transform:scale(.3) rotate(-8deg);opacity:0}18%{transform:scale(1.06) rotate(2deg);opacity:1}30%{transform:scale(1) rotate(0)}82%{opacity:1}100%{transform:scale(1.08);opacity:0}}
+</style>
+<style>
+.rkbox{margin-top:10px;background:#fff;border-radius:14px;padding:10px;border:2px solid #e3d7b8}
+.rkrow{display:flex;gap:8px;margin-top:6px}
+.rkrow input{flex:1;min-height:44px;border:2px solid #cfe3f7;border-radius:12px;padding:0 10px;font:inherit;font-size:16px;font-weight:700;color:var(--navy);background:#fff}
+.rkrow .nextb:disabled{opacity:.6}
+.rknote{font-size:12px;opacity:.85;margin:6px 0 0}
+.rkh{margin:12px 0 2px;font-size:16px}
+.rkempty{font-size:14px;opacity:.8}
+.res.rk td:nth-child(2){word-break:break-all;width:100%}
+.res.rk th:first-child,.res.rk td:first-child{width:3em}
+.rkdel{border:0;background:#f3e3df;color:#a32a20;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:800;min-height:28px}
+#ovRank .seg{margin:6px 0}
+.xbtn{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:10px;border-radius:14px;background:#000;color:#fff;font-weight:800;text-decoration:none}
+</style>
+<div class="ov" id="ovRound"><div class="dlg" id="roundBox"></div></div>
+<div class="ov" id="ovRank"><div class="dlg">
+  <h2>ランキング</h2>
+  <div class="seg" id="segR">
+    <button data-n="4" aria-pressed="true">4人戦</button>
+    <button data-n="3" aria-pressed="false">3人戦</button>
+  </div>
+  <div id="rankList"></div>
+  <div class="row2"><button class="big" data-close="ovRank">閉じる</button></div>
+</div></div>
+<div class="ov" id="ovRules"><div class="dlg rules">
+  <h2>ルール</h2>
+  <p>毎ラウンド、自分が取るトリック数を予想して<strong>ぴったり</strong>当てるトリックテイキングです。ラウンド数は人数と同じ。1ラウンドは8トリック、切り札なしで始まります。3人戦は各色の4を抜いた24枚で遊びます。</p>
+  <h3>カードを出す</h3>
+  <ul>
+    <li>リードの人から時計回りに1枚ずつ。リードと同じ色があれば必ず出します（マストフォロー）。</li>
+    <li>切り札の色がいちばん強く、なければリードの色の大きい数字が勝ち。同じカードなら後から出した方が勝ち。</li>
+    <li>勝った人が次のトリックのリードです。</li>
+  </ul>
+  <h3>駒を置く（ビッド）「ポッポー！」</h3>
+  <ul>
+    <li>自分の番でカードを出す<strong>前</strong>に、このトリックでほかの人が出したカード1枚に駒を置けます。</li>
+    <li>その数字が自分のビッド、色がその瞬間から切り札になります。</li>
+    <li>1トリックに1人まで、1人1ラウンド1回。リードの人は置けません。置いたら変えられません。</li>
+    <li>トリックが終わったら、駒を置いたカードは勝ち負けに関係なくビッドエリアへ。右端のカードの色が今の切り札です。</li>
+    <li>最後まで置かなかった人は0ビッド（1トリックも取らない予想）です。</li>
+  </ul>
+  <h3>得点（ラウンドの終わり）</h3>
+  <ul>
+    <li>ぴったり：ビッド＋順番ボーナス（4人戦 1番目3・2番目2・3番目1・4番目0／3人戦 2・1・0）。</li>
+    <li>はずれ：本人は0点。ほかの全員に、はずした人の順番ボーナスと同じ点が入ります。</li>
+    <li>0ビッド成功：ビッドエリアの駒の数×いまのラウンド数。</li>
+    <li>0ビッド失敗：ほかの計算のあと、累計をラウンド数で割ります（切り捨て）。</li>
+  </ul>
+  <p>人数分のラウンドを終えて合計点がいちばん高い人の勝ち。同点なら最終ラウンドの得点が高い人の勝ちです。</p>
+  <div class="row2"><button class="big" data-close="ovRules">閉じる</button></div>
+</div></div>
+<div class="ov" id="ovMenu"><div class="dlg">
+  <h2>メニュー</h2>
+  <div class="row2" style="flex-direction:column">
+    <button class="big" data-close="ovMenu">ゲームにもどる</button>
+    <button class="ghost" id="rulesBtn2">ルールを見る</button>
+    <button class="ghost" id="sndBtn2">音：オン</button>
+    <button class="ghost" id="speedBtn">CPUの速さ：ふつう</button>
+    <button class="ghost" id="quitBtn">タイトルにもどる</button>
+  </div>
+</div></div>
+<div class="ov" id="ovConfirm"><div class="dlg" id="confirmBox"></div></div>
+<div id="cut"><img id="cutImg" alt=""></div>
+
+<script>
+{
+const SUIT = {r:{name:'赤',col:'#e5483f'},b:{name:'青',col:'#3c78d8'},g:{name:'緑',col:'#3fa34d'},y:{name:'黄',col:'#f2b705'}};
+const SEATS = [
+  {key:'white',name:'あなた',col:'#f6f6f3',edge:'#6e7176',shape:'circle'},
+  {key:'black',name:'黒ハト',col:'#2a2b30',edge:'#000',shape:'square'},
+  {key:'blue',name:'青ハト',col:'#0072b1',edge:'#004a75',shape:'triangle'},
+  {key:'yellow',name:'黄ハト',col:'#e6af00',edge:'#9a7400',shape:'diamond'}];
+const $ = id => document.getElementById(id);
+let S = null, timer = null, sound = true, speed = 1, bidMode = false;
+const T = () => (window.__speed ?? 1) * speed;
+
+function sym(i, size = 16){
+  const s = SEATS[i], f = s.col, e = s.edge;
+  const shp = {circle:`<circle cx="8" cy="8" r="6.5"/>`, square:`<rect x="2" y="2" width="12" height="12" rx="1.5"/>`,
+    triangle:`<path d="M8 1.5 15 14H1z"/>`, diamond:`<path d="M8 1 15 8 8 15 1 8z"/>`}[s.shape];
+  return `<svg class="sym" width="${size}" height="${size}" viewBox="0 0 16 16" fill="${f}" stroke="${e}" stroke-width="1.6">${shp}</svg>`;
+}
+const cardImg = c => `img/${c.c}${c.n}.webp`;
+const cname = c => `${SUIT[c.c].name}${c.n}`;
+const bonusArr = () => S.n === 4 ? [3,2,1,0] : [2,1,0];
+
+/* ---------------- ゲームの流れ ---------------- */
+function newGame(n, startMe){
+  S = {n, round:1, start: startMe ? 0 : Math.floor(Math.random()*n), score:Array(n).fill(0), last:Array(n).fill(0), hist:[], phase:'play', tricks:8, tut:null};
+  startRound();
+}
+/* ---- 練習モード：決まった手札と動きで、説明を読みながら1ラウンド（4トリック）---- */
+const TUT_HANDS = [['r3','g1','b3','y1'], ['r1','g3','b2','b1'], ['r2','g1','g2','y2']];
+const TUT_CPU = {'1-1':{play:'r1'}, '1-2':{play:'r2'}, '2-1':{bid:0, play:'g3'}, '2-2':{play:'g1'},
+  '3-1':{play:'b2'}, '3-2':{play:'g2'}, '4-1':{play:'b1'}, '4-2':{play:'y2'}};
+const TUT = [
+  {w:'next', t:'ようこそ！　ハトトリップの練習です。3人戦を短く（手札4枚・4トリック）遊びながら、ルールを覚えましょう。あなたの相手は黒ハトと青ハトです。'},
+  {w:'next', t:'トリックテイキングは、全員が1枚ずつカードを出して、<strong>いちばん強いカード</strong>を出した人が場のカードを取るゲームです。この1回分を<strong>トリック</strong>と言います。'},
+  {w:'play', card:'r3', t:'最初にカードを出すことを<strong>リード</strong>と言います。いまはあなたがリード。光っている<strong>赤3</strong>をタップして出しましょう。'},
+  {w:'wait', on:'trickFull', t:'黒ハトと青ハトがカードを出します…'},
+  {w:'next', hl:'trump', t:'いまは<strong>切り札なし</strong>（画面上の「切り札」の表示）。切り札がないときは、リードされた色（赤）の中で<strong>いちばん大きい数字</strong>が勝ちます。赤3のあなたが1トリック取りました！　勝った人が次のリードです。'},
+  {w:'next', t:'ハトトリップは、たくさん取るゲームではありません。そのラウンドで取るトリック数を予想（<strong>ビッド</strong>）して、<strong>ぴったり</strong>当てると得点になります。'},
+  {w:'play', card:'g1', t:'今度は弱いカードで負けてみましょう。<strong>緑1</strong>を出してください。'},
+  {w:'wait', on:'cpuBid', t:'黒ハトの番です…'},
+  {w:'next', t:'黒ハトが「ポッポー！」と、あなたの緑1に<strong>駒</strong>を置きました。これがビッドです。カードの<strong>数字1</strong>が黒ハトのビッド（取るつもりのトリック数）、<strong>色の緑</strong>がいまから<strong>切り札</strong>になります。'},
+  {w:'next', hl:'trump', t:'<strong>切り札</strong>とは、特別に強い色のこと。切り札の色のカードは、リードされた色のカードに<strong>数字に関係なく勝ちます</strong>。切り札どうしなら大きい数字の勝ち。ハトトリップは最初は切り札なしで、<strong>駒が置かれるたびに、そのカードの色に変わります</strong>。いまの切り札は、画面上の表示で確かめられます。'},
+  {w:'wait', on:'trickFull', t:'黒ハトと青ハトがカードを出します…'},
+  {w:'next', t:'黒ハトの緑3の勝ち。青ハトもあなたと同じ緑1を出しましたね。<strong>同じカードなら後から出した方が強い</strong>決まりもあります。'},
+  {w:'next', t:'駒を置いたカード（あなたの緑1）は、勝ち負けに関係なく駒ごと<strong>ビッドエリア</strong>へ移りました。ビッドエリアの<strong>いちばん右のカードの色</strong>が、いまの切り札です。'},
+  {w:'next', t:'先にビッドした人ほど、ぴったり当てたときの<strong>順番ボーナス★</strong>が大きくなります（3人戦は1番目★2・2番目★1・3番目★0）。でも早く決めるほど、当てるのは難しくなります。'},
+  {w:'wait', on:'myTurn', t:'黒ハトのリードです…'},
+  {w:'next', hl:'trump', t:'黒ハトが青2をリード。リードされた色を持っていないときは、<strong>どの色でも出せます</strong>。そこで青を持っていない青ハトは、切り札の緑2を出しました。<strong>切り札はリードの色より強い</strong>ので、いまは青ハトが勝っています。'},
+  {w:'bid', target:1, t:'あなたはもう1トリック取っていて、手札の青3でもう1つ取れそう。黒ハトの<strong>青2に駒を置けば、ビッド2・切り札は青</strong>に。<strong>「ポッポー！」</strong>を押して、光っている青2をタップ。'},
+  {w:'next', hl:'trump', t:'切り札が青に変わりました！　青ハトの緑2は、もう切り札ではありません。駒は<strong>1ラウンドに1人1回</strong>、<strong>1トリックに1人まで</strong>。リードの人は置けず、置いたら変えられません。'},
+  {w:'play', card:'b3', t:'青がリードされたので、青を持っているあなたは<strong>青を出す決まり</strong>です（<strong>マストフォロー</strong>）。<strong>青3</strong>を出しましょう。'},
+  {w:'wait', on:'trickFull', t:'…'},
+  {w:'next', t:'青3であなたの勝ち。これで2トリック、ビッド2と<strong>ぴったり</strong>です。最後のトリックは取らないようにしましょう。'},
+  {w:'play', card:'y1', t:'最後のトリック。弱い<strong>黄1</strong>をリードしましょう。'},
+  {w:'wait', on:'trickFull', t:'黒ハトと青ハトがカードを出します…'},
+  {w:'next', hl:'trump', t:'黒ハトは黄を持っていないので、切り札の青1を出しました。<strong>切り札は数字が小さくても、ほかの色に勝ちます</strong>。黒ハトの勝ち。これでラウンド終了、得点を見てみましょう。'},
+  {w:'end', t:''},
+];
+const tstep = () => S && S.tut ? TUT[S.tut.step] : null;
+const tblock = () => { const st = tstep(); return !!st && (st.w === 'next' || st.w === 'end'); };
+function newTutorial(){
+  S = {n:3, round:1, start:0, score:[0,0,0], last:[0,0,0], hist:[], phase:'play', tricks:4, tut:{step:0}, pend:null};
+  startRound();
+}
+function tutEvent(ev){
+  const st = tstep();
+  if (!st) return;
+  if ((st.w === 'wait' && st.on === ev) || (st.w === 'play' && ev === 'play') || (st.w === 'bid' && ev === 'bid')){ S.tut.step++; render(); }
+}
+function tutNext(){
+  S.tut.step++;
+  if (S.phase === 'trickEnd'){ endTrick(); return; }
+  if (S.pend != null){ const p = S.pend; S.pend = null; render(); wait(500, () => cpuPlay(p)); return; }
+  render(); proceed();
+}
+function startRound(){
+  const ranks = S.n === 3 ? [1,2,3] : [1,2,3,4];
+  let deck = [], id = 0;
+  if (S.tut){
+    S.hands = TUT_HANDS.map(h => sortHand(h.map(k => ({c:k[0], n:+k[1], id:id++}))));
+    Object.assign(S, {trump:null, bids:[], bid:[null,null,null], won:[0,0,0], trickNo:0, trick:[], leader:0, phase:'play', winIdx:-1, cur:0});
+    bidMode = false; render(); proceed(); return;
+  }
+  for (const c of 'rbgy') for (const n of ranks) for (let k = 0; k < 2; k++) deck.push({c, n, id:id++});
+  for (let i = deck.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [deck[i],deck[j]] = [deck[j],deck[i]]; }
+  S.hands = [];
+  for (let p = 0; p < S.n; p++) S.hands.push(sortHand(deck.slice(p*8, p*8+8)));
+  Object.assign(S, {trump:null, bids:[], bid:Array(S.n).fill(null), won:Array(S.n).fill(0), trickNo:0, trick:[],
+    leader:(S.start + S.round - 1) % S.n, phase:'play', winIdx:-1});
+  S.cur = S.leader;
+  bidMode = false;
+  render(); proceed();
+}
+function sortHand(h){ return h.sort((a,b) => 'rbgy'.indexOf(a.c) - 'rbgy'.indexOf(b.c) || a.n - b.n); }
+function legal(p){
+  const h = S.hands[p];
+  if (!S.trick.length) return h.slice();
+  const lead = S.trick[0].card.c, f = h.filter(c => c.c === lead);
+  return f.length ? f : h.slice();
+}
+function canBid(p){ return S.trick.length > 0 && !S.trick.some(t => t.bid != null) && S.bid[p] === null; }   // t.bid はあなた＝0 もあるので null と比べる
+function winnerIndex(trick, trump){
+  const lead = trick[0].card.c;
+  let best = 0, bk = null;
+  trick.forEach((t, i) => {
+    const c = t.card, cat = c.c === trump ? 2 : c.c === lead ? 1 : 0;
+    const k = cat ? [cat, c.n, i] : [0, 0, -1];
+    if (!bk || k[0] > bk[0] || (k[0] === bk[0] && (k[1] > bk[1] || (k[1] === bk[1] && k[2] > bk[2])))){ bk = k; best = i; }
+  });
+  return best;
+}
+function placeBid(p, i){
+  const t = S.trick[i];
+  t.bid = p;
+  S.bid[p] = {n:t.card.n, order:S.bids.length + 1};
+  S.bids.push({p, card:t.card, order:S.bids.length + 1});
+  S.trump = t.card.c;
+  cutin(p);
+}
+function playCard(p, card){
+  S.hands[p] = S.hands[p].filter(c => c.id !== card.id);
+  S.trick.push({p, card, bid:null});
+  bidMode = false;
+  if (p === 0) tutEvent('play');
+  if (S.trick.length === S.n){ S.phase = 'trickEnd'; S.winIdx = winnerIndex(S.trick, S.trump); render(); tutEvent('trickFull'); if (!tblock()) wait(1300, endTrick); }
+  else { S.cur = (S.cur + 1) % S.n; render(); proceed(); }
+}
+function endTrick(){
+  const w = S.trick[S.winIdx].p;
+  S.won[w]++;
+  S.trick = []; S.winIdx = -1; S.trickNo++; S.leader = w; S.cur = w;
+  if (S.trickNo === S.tricks){ scoreRound(); return; }
+  S.phase = 'play'; render(); proceed();
+}
+function proceed(){
+  if (S.phase !== 'play' || tblock()) return;
+  if (S.tut && S.cur === 0){ tutEvent('myTurn'); return; }
+  if (S.cur !== 0 || window.__auto) wait(S.cur === 0 ? 10 : 750, cpuTurn);
+}
+function wait(ms, fn){ clearTimeout(timer); timer = setTimeout(fn, ms * T()); }
+
+/* ---------------- 得点 ---------------- */
+function scoreRound(){
+  const n = S.n, r = S.round, B = bonusArr(), nb = S.bids.length;
+  const gain = Array(n).fill(0), why = Array.from({length:n}, () => []);
+  for (let p = 0; p < n; p++){
+    const b = S.bid[p];
+    if (!b) continue;
+    if (S.won[p] === b.n){ const g = b.n + B[b.order-1]; gain[p] += g; why[p].push(`ぴったり ${b.n}＋★${B[b.order-1]}`); }
+    else why[p].push('はずれ（0点）');
+  }
+  for (let p = 0; p < n; p++){
+    const b = S.bid[p];
+    if (!b || S.won[p] === b.n) continue;
+    const amt = B[b.order-1];
+    if (!amt) continue;
+    for (let q = 0; q < n; q++) if (q !== p){ gain[q] += amt; why[q].push(`${SEATS[p].name}のはずれ ＋${amt}`); }
+  }
+  for (let p = 0; p < n; p++) if (!S.bid[p] && S.won[p] === 0){ gain[p] += nb * r; why[p].push(`0ビッド成功 駒${nb}×${r}R`); }
+  const before = S.score.slice();
+  for (let p = 0; p < n; p++) S.score[p] += gain[p];
+  for (let p = 0; p < n; p++) if (!S.bid[p] && S.won[p] > 0){ const was = S.score[p]; S.score[p] = Math.floor(was / r); why[p].push(`0ビッド失敗 ${was}÷${r}`); }
+  S.last = S.score.map((s, p) => s - before[p]);
+  S.hist.push({round:r, rows:Array.from({length:n}, (_, p) => ({bid:S.bid[p], won:S.won[p], delta:S.last[p], why:why[p].join('、'), total:S.score[p]}))});
+  S.phase = S.tut ? 'tutEnd' : S.round === n ? 'gameEnd' : 'roundEnd';
+  window.__onRound?.(JSON.parse(JSON.stringify(S)));
+  render(); showRound();
+}
+function showTut(){
+  const h = S.hist[0];
+  const rows = [0,1,2].map(p => { const x = h.rows[p];
+    return `<tr><td><span class="who">${sym(p)}${SEATS[p].name}</span></td><td class="n">${x.bid ? x.bid.n : 0}</td><td class="n">${x.won}</td><td class="n"><b>${x.total}</b></td></tr>`; }).join('');
+  $('roundBox').innerHTML = `<h2>練習の結果</h2><table class="res"><thead><tr><th>プレイヤー</th><th class="n">ビッド</th><th class="n">取った</th><th class="n">得点</th></tr></thead><tbody>${rows}</tbody></table>
+    <ul class="tutx">
+      <li><b>あなた</b>：ビッド2が<b>ぴったり</b>。2＋順番ボーナス★1＝3点。さらに黒ハトがはずしたので＋2。</li>
+      <li><b>黒ハト</b>：ビッド1なのに2トリック取ったので<b>はずれ</b>で0点。はずした人の順番ボーナス（1番目なので★2）は、<b>ほかの全員</b>に入ります。</li>
+      <li><b>青ハト</b>：最後まで駒を置かなかったので<b>0ビッド</b>。1トリックも取らなかったので成功。<b>ビッドエリアの駒の数2×ラウンド数1</b>＝2点。取ってしまったら、ラウンドの終わりに累計点をラウンド数で割られます。</li>
+      <li>本番は<b>手札8枚・1ラウンド8トリック</b>。ラウンド数は人数と同じで、合計点がいちばん高い人の勝ちです。3人戦は各色の4を抜いた24枚で遊びます。</li>
+    </ul>
+    <div class="row2"><button class="big" id="playReal">本番を遊ぶ</button><button class="ghost" id="tutAgain">もう一度練習</button></div>`;
+  $('ovRound').classList.add('on');
+  $('playReal').onclick = () => { $('ovRound').classList.remove('on'); S = null; toTitle(); };
+  $('tutAgain').onclick = () => { $('ovRound').classList.remove('on'); newTutorial(); };
+}
+function showRound(){
+  if (S.tut){ showTut(); return; }
+  const h = S.hist[S.hist.length - 1], end = S.phase === 'gameEnd';
+  let order = [...Array(S.n).keys()];
+  let tops = [];
+  if (end){
+    order.sort((a,b) => S.score[b] - S.score[a] || S.last[b] - S.last[a]);
+    const best = order[0];
+    tops = order.filter(p => S.score[p] === S.score[best] && S.last[p] === S.last[best]);
+  }
+  const rows = order.map(p => { const x = h.rows[p];
+    const bid = x.bid ? `${x.bid.n}<span class="why">${x.bid.order}番目</span>` : '0';
+    return `<tr class="${tops.includes(p) ? 'hi' : ''}"><td><span class="who">${sym(p)}${SEATS[p].name}</span><span class="why">${x.why || '—'}</span></td>
+      <td class="n">${bid}</td><td class="n">${x.won}</td><td class="n">${x.delta >= 0 ? '+' : ''}${x.delta}</td><td class="n"><b>${x.total}</b></td></tr>`; }).join('');
+  let head;
+  if (end){
+    const me = tops.includes(0);
+    head = `<h2>${me ? (tops.length > 1 ? '引き分け！' : 'あなたの勝ち！') : SEATS[tops[0]].name + 'の勝ち'}</h2><p>${S.n}人戦・全${S.n}ラウンド終了。${me ? 'いい旅でした。' : '次の旅こそ。'}</p>`;
+  } else head = `<h2>ラウンド${h.round}の結果</h2>`;
+  $('roundBox').innerHTML = `${head}<table class="res"><thead><tr><th>プレイヤー</th><th class="n">ビッド</th><th class="n">取った</th><th class="n">得点</th><th class="n">合計</th></tr></thead><tbody>${rows}</tbody></table>${end ? '<div class="rkbox" id="rkbox"></div>' : ''}
+    <div class="row2">${end ? `<button class="big" id="againBtn">もう一度</button><button class="ghost" id="toTitle">タイトルへ</button>` : `<button class="big" id="nextBtn">ラウンド${h.round + 1}へ</button>`}</div>`;
+  $('ovRound').classList.add('on');
+  if (end) setupRankBox(S.n, S.score[0], S.last[0]);
+  if (end){ $('againBtn').onclick = () => { $('ovRound').classList.remove('on'); newGame(S.n, false); };
+    $('toTitle').onclick = () => { $('ovRound').classList.remove('on'); toTitle(); }; }
+  else $('nextBtn').onclick = () => { $('ovRound').classList.remove('on'); S.round++; startRound(); };
+  if (window.__auto) wait(5, () => { const b = $('nextBtn') || $('againBtn'); b && b.click(); });
+}
+
+/* ---------------- CPU ---------------- */
+const P_TR = {4:.85,3:.6,2:.35,1:.15}, P_NT = {4:.45,3:.2,2:.05,1:0}, P_NO = {4:.55,3:.3,2:.1,1:.02};
+function rel(n){ return S.n === 3 ? n + 1 : n; }
+function cardP(c, trump){ const k = rel(c.n), sc = 4 / S.n; return (trump == null ? P_NO[k] : c.c === trump ? P_TR[k] : P_NT[k]) * sc; }
+function estFuture(h, trump){ return h.reduce((s, c) => s + Math.min(cardP(c, trump), 1), 0); }
+function wouldWin(card, trump){ const t = S.trick.concat([{card}]); return winnerIndex(t, trump) === t.length - 1; }
+function strength(c, trump){ return (c.c === trump ? 10 : 0) + c.n; }
+function choose(p, L, mode){
+  const trump = S.trump, by = (a, b) => strength(a, trump) - strength(b, trump);
+  if (!S.trick.length) return (mode === 'win' ? L.sort(by).reverse() : L.sort(by))[0];
+  const W = L.filter(c => wouldWin(c, trump)), Ls = L.filter(c => !W.includes(c));
+  if (mode === 'win') return W.length ? W.sort(by)[0] : L.sort(by)[0];
+  if (Ls.length) return Ls.sort(by).reverse()[0];
+  return S.trick.length < S.n - 1 ? W.sort(by)[0] : W.sort(by).reverse()[0];
+}
+function cpuTurn(){
+  if (S.phase !== 'play') return;
+  const p = S.cur, h = S.hands[p], left = S.tricks - S.trickNo;
+  if (S.tut){
+    const sc = TUT_CPU[`${S.trickNo + 1}-${p}`];
+    if (sc && sc.bid != null && canBid(p)){
+      placeBid(p, S.trick.findIndex(t => t.p === sc.bid)); render(); tutEvent('cpuBid');
+      if (tblock()){ S.pend = p; return; }
+      wait(1250, () => cpuPlay(p)); return;
+    }
+    cpuPlay(p); return;
+  }
+  let zero = false;
+  if (S.bid[p] === null) zero = S.won[p] === 0 && estFuture(h, S.trump) <= 0.9 * Math.sqrt(left / 8);
+  if (canBid(p) && !zero){
+    let best = null;
+    S.trick.forEach((t, i) => { const est = S.won[p] + estFuture(h, t.card.c), fit = Math.abs(t.card.n - est);
+      if (!best || fit < best.fit) best = {fit, i}; });
+    const thr = 0.3 + Math.random() * 0.15;
+    if (best && (best.fit <= thr || left <= 3)){ placeBid(p, best.i); render(); wait(1250, () => cpuPlay(p)); return; }
+  }
+  cpuPlay(p);
+}
+function cpuPlay(p){
+  if (S.tut){ const sc = TUT_CPU[`${S.trickNo + 1}-${p}`]; playCard(p, S.hands[p].find(c => c.c + c.n === sc.play)); return; }
+  const h = S.hands[p], b = S.bid[p];
+  let mode;
+  if (b) mode = S.won[p] < b.n ? 'win' : 'duck';
+  else if (S.won[p] === 0 && estFuture(h, S.trump) <= 0.9 * Math.sqrt((S.tricks - S.trickNo) / 8)) mode = 'duck';
+  else mode = S.won[p] < Math.max(1, Math.round(S.won[p] + estFuture(h, S.trump))) ? 'win' : 'duck';
+  playCard(p, choose(p, legal(p), mode));
+}
+
+/* ---------------- 演出 ---------------- */
+let audio = null;
+function cutin(p){
+  if (window.__auto) return;
+  $('cutImg').src = `img/cut_${SEATS[p].key}.webp`;
+  const c = $('cut'); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
+  clearTimeout(cutin.t); cutin.t = setTimeout(() => c.classList.remove('on'), 1300);
+  if (sound){ try { audio = audio || new Audio('snd/poppo.mp3'); audio.currentTime = 0; const pr = audio.play(); pr && pr.catch(() => {}); } catch (e) {} }
+}
+
+/* ---------------- 画面 ---------------- */
+function render(){
+  if (!S) return;
+  const n = S.n;
+  $('rndL').textContent = S.tut ? '' : 'ラウンド';
+  $('rnd').textContent = S.tut ? '練習' : `${S.round}/${n}`;
+  $('trk').textContent = `${Math.min(S.trickNo + 1, S.tricks)}/${S.tricks}`;
+  const st0 = tstep();
+  $('trumpChip').classList.toggle('hl', !!(st0 && st0.hl === 'trump'));
+  $('trump').innerHTML = S.trump ? `<span class="dot" style="background:${SUIT[S.trump].col}"></span>${SUIT[S.trump].name}` : 'なし';
+  const opp = $('opps'); opp.style.setProperty('--o', n - 1);
+  opp.innerHTML = [...Array(n).keys()].slice(1).map(p => {
+    const b = S.bid[p];
+    return `<div class="opp ${S.cur === p && S.phase === 'play' ? 'turn' : ''}"><div class="who">${sym(p)}${SEATS[p].name}</div>
+      <div class="stat"><span>得点<b>${S.score[p]}</b></span><span>取った<b>${S.won[p]}</b></span></div>
+      <div class="stat">${b ? `<span class="bidb">ビッド${b.n}</span><span>${b.order}番目</span>` : `<span class="bidb zero">ビッドなし</span>`}</div>
+      <div class="think">${S.cur === p && S.phase === 'play' && !tblock() ? '考え中…' : ''}</div></div>`; }).join('');
+  // 場
+  const myTurn = S.phase === 'play' && S.cur === 0 && !window.__auto;
+  const slots = [];
+  for (let k = 0; k < n; k++){
+    const p = (S.leader + k) % n, t = S.trick.find(x => x.p === p);
+    const cls = ['slot'];
+    if (t && S.phase === 'trickEnd' && S.trick[S.winIdx].p === p) cls.push('win');
+    if (t && bidMode && myTurn && (!st0 || st0.target === p)) cls.push('pick');
+    slots.push(`<div class="${cls.join(' ')}" data-p="${p}">${t ? `<button class="card" style="background-image:url(${cardImg(t.card)})" aria-label="${SEATS[p].name}の${cname(t.card)}">${t.bid != null ? `<span class="cube" style="background:${SEATS[t.bid].col}"></span>` : ''}</button>` : `<div class="empty"></div>`}
+      <div class="tag">${sym(p, 13)}${k === 0 ? 'リード' : SEATS[p].name}</div></div>`);
+  }
+  let fm = '';
+  if (S.phase === 'trickEnd') fm = `${SEATS[S.trick[S.winIdx].p].name}がトリックを取ります`;
+  $('field').innerHTML = slots.join('') + `<div class="fmsg">${fm}</div>`;
+  $('field').querySelectorAll('.slot.pick .card').forEach(b => b.onclick = () => askBid(+b.closest('.slot').dataset.p));
+  // ビッドエリア
+  const B = bonusArr();
+  const done = S.bids.filter(x => !S.trick.some(t => t.card.id === x.card.id));
+  const pending = done.length < S.bids.length;
+  $('bidrow').innerHTML = `<span class="lbl">ビッドエリア</span>` + (done.length ? done.map((x, i) =>
+    `<div class="bc ${i === done.length - 1 && !pending ? 'trumpnow' : ''}"><div class="card" style="background-image:url(${cardImg(x.card)})"><span class="cube" style="background:${SEATS[x.p].col}"></span></div>
+     <small>${x.order}番目 ★${B[x.order-1]}</small></div>`).join('') : `<span class="none">${pending ? '駒を置いたカードは、トリックの後にここへ' : 'まだ誰も駒を置いていません（いちばん右の色が切り札）'}</span>`);
+  // 自分
+  const b0 = S.bid[0];
+  $('me').classList.toggle('turn', S.cur === 0 && S.phase === 'play');
+  $('mehead').innerHTML = `<span class="who">${sym(0)}あなた</span><span>得点 <b>${S.score[0]}</b></span><span>取った <b>${S.won[0]}</b></span>
+    ${b0 ? `<span class="bidb">ビッド${b0.n}・${b0.order}番目</span>` : `<span class="bidb zero">ビッドなし</span>`}`;
+  let st = '';
+  if (S.phase === 'play' && S.cur === 0){
+    if (bidMode) st = '駒を置くカードをタップ（数字＝ビッド、色＝切り札）';
+    else if (canBid(0)) st = 'あなたの番：カードを出すか、先に<em>ポッポー！</em>で駒を置く';
+    else st = 'あなたの番：出すカードを選んでください';
+  } else if (S.phase === 'play') st = `${SEATS[S.cur].name}の番です`;
+  if (b0 && S.phase === 'play'){ const need = b0.n - S.won[0]; st += need > 0 ? `　（あと${need}トリック）` : need === 0 ? '　（もう取らない）' : '　（取りすぎ）'; }
+  if (st0) st = st0.t ? `<div class="coach"><span class="tg">練習</span>${st0.t}</div>` : '';
+  $('status').innerHTML = st;
+  let acts = myTurn && canBid(0) && (!st0 || st0.w === 'bid') ? `<button class="poppo ${st0 && !bidMode ? 'hintb' : ''}" id="bidBtn" aria-pressed="${bidMode}">${bidMode ? 'やめる' : 'ポッポー！（駒を置く）'}</button>` : '';
+  if (st0 && st0.w === 'next') acts = `<button class="nextb" id="tutNextBtn">次へ</button>`;
+  $('acts').innerHTML = acts;
+  if ($('bidBtn')) $('bidBtn').onclick = () => { bidMode = !bidMode; render(); };
+  if ($('tutNextBtn')) $('tutNextBtn').onclick = tutNext;
+  const okT = c => !st0 || (st0.w === 'play' && c.c + c.n === st0.card);
+  const L = myTurn ? legal(0).filter(okT).map(c => c.id) : [];
+  $('hand').classList.toggle('wait', !myTurn);
+  $('hand').style.setProperty('--k', Math.max(2, S.hands[0].length));
+  $('hand').innerHTML = S.hands[0].map(c => `<button class="card ${myTurn && L.includes(c.id) && !bidMode ? 'ok' : ''} ${st0 && myTurn && L.includes(c.id) ? 'hint' : ''}" data-id="${c.id}" style="background-image:url(${cardImg(c)})" aria-label="${cname(c)}" ${myTurn && L.includes(c.id) && !bidMode ? '' : 'disabled'}></button>`).join('');
+  $('hand').querySelectorAll('.card.ok').forEach(btn => btn.onclick = () => { const c = S.hands[0].find(x => x.id === +btn.dataset.id); playCard(0, c); });
+}
+function askBid(p){
+  const i = S.trick.findIndex(t => t.p === p), c = S.trick[i].card;
+  $('confirmBox').innerHTML = `<h2>${cname(c)}に駒を置く？</h2><p>あなたのビッドは<strong>${c.n}</strong>、切り札は<strong>${SUIT[c.c].name}</strong>になります。置いたら変えられません。</p>
+    <div class="row2"><button class="big" id="okBid">ポッポー！</button><button class="ghost" id="ngBid">もどる</button></div>`;
+  $('ovConfirm').classList.add('on');
+  $('okBid').onclick = () => { $('ovConfirm').classList.remove('on'); placeBid(0, i); bidMode = false; render(); tutEvent('bid'); };
+  $('ngBid').onclick = () => $('ovConfirm').classList.remove('on');
+}
+
+/* ---------------- タイトル・設定 ---------------- */
+let selN = 4, selS = 'me';
+function seg(id, attr, set){ $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
+  $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset[attr]); }); }
+seg('segN', 'n', v => selN = +v);
+seg('segS', 's', v => selS = v);
+function toTitle(){ clearTimeout(timer); $('game').classList.remove('on'); $('title').style.display = 'grid'; $('resumeBtn').hidden = !(S && !S.tut && S.phase !== 'gameEnd'); }
+function toGame(){ $('title').style.display = 'none'; $('game').classList.add('on'); }
+$('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, selS === 'me'); };
+$('tutBtn').onclick = () => { unlock(); toGame(); newTutorial(); };
+$('resumeBtn').onclick = () => { toGame(); render(); if (S.phase === 'trickEnd') wait(600, endTrick); else if (S.phase === 'play') proceed(); else showRound(); };
+function sndLabel(){ $('sndBtn1').textContent = `音：${sound ? 'オン' : 'オフ'}`; $('sndBtn2').textContent = `音：${sound ? 'オン' : 'オフ'}`; }
+$('sndBtn1').onclick = $('sndBtn2').onclick = () => { sound = !sound; sndLabel(); unlock(); };
+function unlock(){ if (!sound || audio) return; try { audio = new Audio('snd/poppo.mp3'); audio.volume = 1; audio.load(); } catch (e) {} }
+const open = id => $(id).classList.add('on');
+$('rulesBtn1').onclick = () => open('ovRules');
+$('rulesBtn2').onclick = () => { $('ovMenu').classList.remove('on'); open('ovRules'); };
+$('menuBtn').onclick = () => open('ovMenu');
+$('speedBtn').onclick = () => { speed = speed === 1 ? 0.5 : 1; $('speedBtn').textContent = `CPUの速さ：${speed === 1 ? 'ふつう' : 'はやい'}`; };
+$('quitBtn').onclick = () => { $('ovMenu').classList.remove('on'); toTitle(); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('on'));
+sndLabel();
+
+/* ---------------- ランキング（点数と名前） ----------------
+   保存先は3通り（上から順に使えるものを使う）
+   1) Firebase（Firestore）：HATO_CONFIG に projectId と apiKey があるとき。だれでも登録・閲覧できる公開ランキング。
+      コレクション scores4 / scores3。1プレイ1件。消すのは Firebase の管理画面から。
+   2) このページ（Claude）の共有ストレージ：rank4 / rank3、1人1件＝自己ベスト。書けるのは参加権限のある人。
+   3) この端末の記録：上のどちらにも書けないとき、このブラウザに残す。 */
+const CFG = window.HATO_CONFIG || {};
+const FS = CFG.firebaseProjectId && CFG.firebaseApiKey ? {pid:String(CFG.firebaseProjectId), key:String(CFG.firebaseApiKey)} : null;
+const FS_BASE = FS ? `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FS.pid)}/databases/(default)/documents` : '';
+const RK = {mode:FS ? 'fs' : null, db:null, me:null, owner:false, writable:FS ? true : null, ready:!!FS};
+const NAME_MAX = 10;
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+const within = (p, ms = 10000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej({code:'timeout'}), ms))]);
+if (!FS) (async () => {
+  try {
+    if (!window.claude?.use) return;
+    const db = await window.claude.use('db');
+    if (!db) return;
+    const user = await window.claude.use('user');
+    RK.db = db; RK.mode = 'claude';
+    if (user){
+      RK.me = await user.id();
+      RK.owner = !!(await user.isOwner());
+      const w = await user.can('data.write');
+      RK.writable = w === false || !RK.me ? false : true;
+    } else RK.writable = false;
+  } catch (e) { RK.db = null; RK.mode = null; }
+  finally {
+    RK.ready = true;
+    if ($('ovRank').classList.contains('on')) showRankList();
+    if ($('rkbox') && !$('rkbox').dataset.done && S && S.phase === 'gameEnd') setupRankBox(S.n, S.score[0], S.last[0]);
+  }
+})();
+function clean(d, id){
+  const x = d || {}, score = Number(x.score), last = Number(x.last);
+  if (!Number.isFinite(score)) return null;
+  return {id, name:String(x.name ?? '').slice(0, NAME_MAX) || '名なしのハト', score:Math.round(score),
+          last:Number.isFinite(last) ? Math.round(last) : 0, at:String(x.at ?? '')};
+}
+const byRank = (a, b) => b.score - a.score || b.last - a.last || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+/* Firestore（REST。SDKを読み込まずに済む） */
+async function fsPost(url, body){
+  const r = await within(fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}));
+  if (!r.ok) throw {code:r.status === 400 || r.status === 403 ? 'invalid_argument' : 'unavailable', status:r.status};
+  return r.json();
+}
+const fsv = v => v == null ? null : v.integerValue != null ? Number(v.integerValue) : v.doubleValue != null ? Number(v.doubleValue) : (v.stringValue ?? v.timestampValue ?? null);
+async function fsList(n){
+  const res = await fsPost(`${FS_BASE}:runQuery?key=${encodeURIComponent(FS.key)}`,
+    {structuredQuery:{from:[{collectionId:'scores' + n}], orderBy:[{field:{fieldPath:'score'}, direction:'DESCENDING'}], limit:30}});
+  return (Array.isArray(res) ? res : []).filter(x => x && x.document).map(x => { const f = x.document.fields || {};
+    return clean({name:fsv(f.name), score:fsv(f.score), last:fsv(f.last), at:fsv(f.at)}, String(x.document.name || '').split('/').pop()); })
+    .filter(Boolean).sort(byRank);
+}
+async function fsAdd(n, e){
+  const res = await fsPost(`${FS_BASE}/scores${n}?key=${encodeURIComponent(FS.key)}`,
+    {fields:{name:{stringValue:e.name}, score:{integerValue:String(e.score)}, last:{integerValue:String(e.last)}, at:{timestampValue:e.at}}});
+  return String(res.name || '').split('/').pop();
+}
+async function sharedList(n){
+  if (RK.mode === 'fs') return fsList(n);
+  const snap = await within(RK.db.collection('rank' + n).orderBy('score', 'desc').limit(100).get());
+  return snap.docs.map(d => clean(d.data(), d.id)).filter(Boolean).sort(byRank);
+}
+function localList(n){
+  try { const a = JSON.parse(localStorage.getItem('hatoRank' + n) || '[]');
+        return Array.isArray(a) ? a.map((x, i) => clean(x, 'l' + i)).filter(Boolean).sort(byRank) : []; }
+  catch (e) { return []; }
+}
+function localAdd(n, e){
+  const a = localList(n).map(({id, ...x}) => x); a.push(e); a.sort(byRank); a.splice(30);
+  try { localStorage.setItem('hatoRank' + n, JSON.stringify(a)); return true; } catch (er) { return false; }
+}
+function rankTable(list, hi, del){
+  if (!list.length) return '<p class="rkempty">まだ記録がありません。</p>';
+  return `<table class="res rk"><thead><tr><th class="n">順位</th><th>なまえ</th><th class="n">点数</th>${del ? '<th></th>' : ''}</tr></thead><tbody>` +
+    list.map(e => { const r = list.findIndex(x => x.score === e.score && x.last === e.last) + 1;
+      return `<tr class="${hi(e) ? 'hi' : ''}"><td class="n">${r}</td><td>${esc(e.name)}</td><td class="n"><b>${e.score}</b></td>` +
+        (del ? `<td class="n"><button class="rkdel" data-id="${esc(e.id)}">削除</button></td>` : '') + '</tr>'; }).join('') + '</tbody></table>';
+}
+let rankN = 4, rankSeq = 0;
+async function showRankList(){
+  const n = rankN, seq = ++rankSeq, box = $('rankList'), loc = localList(n);
+  const locHtml = loc.length ? `<h3 class="rkh">この端末の記録</h3>${rankTable(loc.slice(0, 10), () => false, false)}` : '';
+  if (!RK.mode){
+    box.innerHTML = RK.ready ? (locHtml || '<p class="rkempty">まだ記録がありません。最後まで遊ぶと、終了画面から登録できます。</p>')
+                             : '<p class="rknote">読み込み中…</p>' + locHtml;
+    return;
+  }
+  box.innerHTML = '<h3 class="rkh">みんなのランキング</h3><p class="rknote">読み込み中…</p>' + locHtml;
+  const del = RK.mode === 'claude' && RK.owner;
+  try {
+    const list = (await sharedList(n)).slice(0, 20);
+    if (seq !== rankSeq) return;
+    box.innerHTML = `<h3 class="rkh">みんなのランキング</h3>${rankTable(list, e => RK.mode === 'claude' && e.id === RK.me, del)}` +
+      (RK.mode === 'claude' && RK.writable === false ? '<p class="rknote">見るだけの権限なので、あなたの記録はこの端末に残ります。</p>' : '') + locHtml;
+    box.querySelectorAll('.rkdel').forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== '1'){ b.dataset.sure = '1'; b.textContent = '本当に削除'; return; }
+      b.disabled = true;
+      try { await within(RK.db.doc(`rank${n}/${b.dataset.id}`).delete()); } catch (e) {}
+      showRankList();
+    });
+  } catch (e) {
+    if (seq !== rankSeq) return;
+    box.innerHTML = '<h3 class="rkh">みんなのランキング</h3><p class="rknote">いまは読み込めませんでした。</p>' + locHtml;
+  }
+}
+function shareHref(n, score, place){
+  const text = `ハトトリップ（${n}人戦）で${score}点${place ? `、みんなのランキング${place}位` : ''}でした！ #ハトトリップ`;
+  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(CFG.siteUrl)}`;
+}
+function setupRankBox(n, score, last){
+  const box = $('rkbox'); if (!box) return;
+  const shared = !!RK.mode && RK.writable !== false;
+  let saved = ''; try { saved = localStorage.getItem('hatoName') || ''; } catch (e) {}
+  const typed = $('rkName') ? $('rkName').value : null;   // 準備ができて作り直すときは入力中の名前を残す
+  const note = !shared ? 'この端末のブラウザに記録します（ほかの人には見えません）。'
+    : RK.mode === 'fs' ? '名前と点数が、みんなのランキングとして公開されます（だれでも見られます）。'
+    : '名前と点数が、このページを開ける人に表示されます。1人1件、いちばん高い点数が残ります。';
+  box.innerHTML = `<b>ランキングに登録</b>（${n}人戦・あなた ${score}点）
+    <div class="rkrow"><input id="rkName" maxlength="${NAME_MAX}" placeholder="なまえ（${NAME_MAX}文字まで）" autocomplete="nickname" aria-label="ランキングに載せる名前"><button class="nextb" id="rkGo">登録</button></div>
+    <p class="rknote">${note}</p><div id="rkResult"></div>` +
+    (CFG.siteUrl ? `<a class="xbtn" id="xShare" href="${esc(shareHref(n, score))}" target="_blank" rel="noopener">結果をXでポスト</a>` : '');
+  $('rkName').value = typed ?? saved;
+  $('rkName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('rkGo').click(); };
+  $('rkGo').onclick = async () => {
+    const name = $('rkName').value.trim().slice(0, NAME_MAX) || '名なしのハト';
+    try { localStorage.setItem('hatoName', name); } catch (e) {}
+    $('rkGo').disabled = true; $('rkGo').textContent = '登録中…'; box.dataset.done = '1';
+    const at = new Date().toISOString();
+    if (shared){
+      try {
+        let msg, hi;
+        if (RK.mode === 'fs'){
+          const id = await fsAdd(n, {name, score, last, at});
+          msg = 'みんなのランキングに登録しました。'; hi = e => e.id === id;
+        } else {
+          const ref = RK.db.doc(`rank${n}/${RK.me}`);
+          const snap = await within(ref.get());
+          const old = snap.exists ? clean(snap.data(), RK.me) : null;
+          const better = !old || byRank({score, last, at}, old) < 0;
+          await within(ref.set(better ? {name, score, last, at} : {name, score:old.score, last:old.last, at:old.at}));
+          msg = better ? 'みんなのランキングに登録しました。' : `自己ベスト（${old.score}点）のほうが高いので点数はそのまま、名前だけ更新しました。`;
+          hi = e => e.id === RK.me;
+        }
+        let tbl = '', place = 0;
+        try { const all = await sharedList(n); const me = all.find(hi);
+              if (me) place = all.findIndex(x => x.score === me.score && x.last === me.last) + 1;
+              tbl = rankTable(all.slice(0, 10), hi, false); }
+        catch (e) { tbl = '<p class="rknote">ランキングをいまは読み込めませんでした。</p>'; }
+        $('rkResult').innerHTML = `<p class="rknote">${msg}${place ? `（いま${place}位）` : ''}</p>` + tbl;
+        if ($('xShare') && place) $('xShare').href = shareHref(n, score, place);
+        $('rkGo').textContent = '登録しました';
+        return;
+      } catch (e) { if (e && e.code === 'invalid_argument') RK.writable = false; }
+    }
+    const ok = localAdd(n, {name, score, last, at});
+    $('rkResult').innerHTML = ok
+      ? `<p class="rknote">${shared ? 'みんなのランキングに登録できなかったので、この端末に記録しました。' : 'この端末に記録しました。'}</p>` + rankTable(localList(n).slice(0, 10), e => e.at === at, false)
+      : '<p class="rknote">この端末には記録できませんでした。</p>';
+    $('rkGo').textContent = ok ? '登録しました' : '登録できませんでした';
+  };
+}
+seg('segR', 'n', v => { rankN = +v; showRankList(); });
+$('rankBtn1').onclick = () => {
+  rankN = selN; $('segR').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === rankN));
+  open('ovRank'); showRankList(); };
+
+/* ---------------- 保存（同じ画面で続きから） ---------------- */
+window.claude?.hot?.snapshot?.(() => ({S, sound, speed}));
+function start(d){
+  if (d && d.S){ S = d.S; sound = d.sound ?? true; speed = d.speed ?? 1; sndLabel(); if (!S.tut && S.phase !== 'gameEnd') $('resumeBtn').hidden = false; }
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+window.__hato = {get S(){ return S; }, newGame, toGame, newTutorial};
+}
+</script>
+</body>
+</html>
