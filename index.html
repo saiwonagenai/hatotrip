@@ -79,11 +79,12 @@ button{font:inherit;color:inherit;cursor:pointer}
       <div class="links">
         <button class="link" id="rulesBtn1">ルール</button>
         <button class="link" id="rankBtn1">ランキング</button>
-        <button class="link" id="sndBtn1">音：オン</button>
+        <button class="link" id="musBtn1">音楽：オン</button>
+        <button class="link" id="sndBtn1">効果音：オン</button>
         <button class="link" id="resumeBtn" hidden>続きから</button>
       </div>
     </div>
-    <p class="credit">ゲームデザイン sai（さいなげ）<br>効果音 VOICEVOX:ずんだもん</p>
+    <p class="credit">ゲームデザイン sai（さいなげ）<br>ポッポーの声 VOICEVOX:ずんだもん</p>
   </div>
 </section>
 
@@ -257,7 +258,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div class="row2" style="flex-direction:column">
     <button class="big" data-close="ovMenu">ゲームにもどる</button>
     <button class="ghost" id="rulesBtn2">ルールを見る</button>
-    <button class="ghost" id="sndBtn2">音：オン</button>
+    <button class="ghost" id="musBtn2">音楽：オン</button>
+    <button class="ghost" id="sndBtn2">効果音：オン</button>
     <button class="ghost" id="speedBtn">CPUの速さ：ふつう</button>
     <button class="ghost" id="quitBtn">タイトルにもどる</button>
   </div>
@@ -274,7 +276,7 @@ const SEATS = [
   {key:'blue',name:'青ハト',col:'#0072b1',edge:'#004a75',shape:'triangle'},
   {key:'yellow',name:'黄ハト',col:'#e6af00',edge:'#9a7400',shape:'diamond'}];
 const $ = id => document.getElementById(id);
-let S = null, timer = null, sound = true, speed = 1, bidMode = false;
+let S = null, timer = null, sound = true, music = true, speed = 1, bidMode = false;
 const T = () => (window.__speed ?? 1) * speed;
 
 function sym(i, size = 16){
@@ -382,14 +384,16 @@ function placeBid(p, i){
   S.bid[p] = {n:t.card.n, order:S.bids.length + 1};
   S.bids.push({p, card:t.card, order:S.bids.length + 1});
   S.trump = t.card.c;
+  sfx('cube');
   cutin(p);
 }
 function playCard(p, card){
   S.hands[p] = S.hands[p].filter(c => c.id !== card.id);
   S.trick.push({p, card, bid:null});
+  sfx('card', p === 0 ? 1 : 0.7);
   bidMode = false;
   if (p === 0) tutEvent('play');
-  if (S.trick.length === S.n){ S.phase = 'trickEnd'; S.winIdx = winnerIndex(S.trick, S.trump); render(); tutEvent('trickFull'); if (!tblock()) wait(1300, endTrick); }
+  if (S.trick.length === S.n){ S.phase = 'trickEnd'; S.winIdx = winnerIndex(S.trick, S.trump); if (S.trick[S.winIdx].p === 0) setTimeout(() => sfx('win', 0.7), 260); render(); tutEvent('trickFull'); if (!tblock()) wait(1300, endTrick); }
   else { S.cur = (S.cur + 1) % S.n; render(); proceed(); }
 }
 function endTrick(){
@@ -533,8 +537,75 @@ function cutin(p){
   $('cutImg').src = `img/cut_${SEATS[p].key}.webp`;
   const c = $('cut'); c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
   clearTimeout(cutin.t); cutin.t = setTimeout(() => c.classList.remove('on'), 1300);
-  if (sound){ try { audio = audio || new Audio('snd/poppo.mp3'); audio.currentTime = 0; const pr = audio.play(); pr && pr.catch(() => {}); } catch (e) {} }
+  if (sound){
+    duckBgm(1.4);
+    setTimeout(() => { try { audio = audio || new Audio('snd/poppo.mp3'); audio.currentTime = 0; const pr = audio.play(); pr && pr.catch(() => {}); } catch (e) {} }, 140);
+  }
 }
+
+/* ---------------- 音（BGM・効果音。どちらもこのゲームのためのオリジナル） ----------------
+   BGM は snd/bgm.mp3。曲の頭の前と終わりの後ろに1小節ずつ余分に入れてあり、
+   loopStart〜loopEnd（＝ちょうど1周）をくり返すと、つなぎ目なくループする。 */
+const BGM_PRE = 101769 / 44100, BGM_LOOP = 3256615 / 44100, BGM_VOL = 0.3;
+const AU = {ctx:null, buf:{}, bgm:null, bgmGain:null, seGain:null};
+function auInit(){
+  if (AU.ctx || window.__auto) return AU.ctx;
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return null;
+  try { AU.ctx = new C(); } catch (e) { return null; }
+  AU.bgmGain = AU.ctx.createGain(); AU.bgmGain.gain.value = 0; AU.bgmGain.connect(AU.ctx.destination);
+  AU.seGain = AU.ctx.createGain(); AU.seGain.gain.value = 0.8; AU.seGain.connect(AU.ctx.destination);
+  const load = async (k, url) => {
+    try { const ab = await (await fetch(url)).arrayBuffer();
+          AU.buf[k] = await new Promise((ok, ng) => AU.ctx.decodeAudioData(ab, ok, ng)); } catch (e) {}
+  };
+  Promise.all([load('card', 'snd/card.wav'), load('cube', 'snd/cube.wav'), load('win', 'snd/win.wav')]);
+  load('bgm', 'snd/bgm.mp3').then(bgmStart);
+  return AU.ctx;
+}
+function auUnlock(){
+  const c = auInit();
+  if (c && c.state === 'suspended' && !document.hidden) c.resume().catch(() => {});
+}
+['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, auUnlock, {capture:true, passive:true}));
+document.addEventListener('visibilitychange', () => {
+  if (!AU.ctx) return;
+  if (document.hidden) AU.ctx.suspend().catch(() => {}); else AU.ctx.resume().catch(() => {});
+});
+function bgmStart(){
+  const c = AU.ctx;
+  if (!c || !music || AU.bgm || !AU.buf.bgm) return;
+  const s = c.createBufferSource();
+  s.buffer = AU.buf.bgm; s.loop = true; s.loopStart = BGM_PRE; s.loopEnd = BGM_PRE + BGM_LOOP;
+  s.connect(AU.bgmGain); s.start(0, BGM_PRE);
+  const g = AU.bgmGain.gain, now = c.currentTime;
+  g.cancelScheduledValues(now); g.setValueAtTime(0, now); g.linearRampToValueAtTime(BGM_VOL, now + 1.5);
+  AU.bgm = s;
+}
+function bgmStop(){
+  const c = AU.ctx, s = AU.bgm;
+  if (!c || !s) return;
+  AU.bgm = null;
+  const g = AU.bgmGain.gain, now = c.currentTime;
+  g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0, now + 0.4);
+  try { s.stop(now + 0.45); } catch (e) {}
+}
+function duckBgm(sec){                    // ポッポーの声の間だけBGMを小さく
+  const c = AU.ctx;
+  if (!c || !AU.bgm) return;
+  const g = AU.bgmGain.gain, now = c.currentTime;
+  g.cancelScheduledValues(now); g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(BGM_VOL * 0.35, now + 0.08); g.setValueAtTime(BGM_VOL * 0.35, now + sec); g.linearRampToValueAtTime(BGM_VOL, now + sec + 0.5);
+}
+function sfx(k, vol = 1){
+  if (!sound || window.__auto) return;
+  const c = AU.ctx;
+  if (!c || !AU.buf[k] || c.state !== 'running') return;
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = AU.buf[k]; g.gain.value = vol; s.connect(g); g.connect(AU.seGain); s.start();
+}
+function saveAudioPref(){ try { localStorage.setItem('hatoAudio', JSON.stringify({music, sound})); } catch (e) {} }
+try { const a = JSON.parse(localStorage.getItem('hatoAudio') || 'null'); if (a){ music = a.music !== false; sound = a.sound !== false; } } catch (e) {}
 
 /* ---------------- 画面 ---------------- */
 function render(){
@@ -621,8 +692,13 @@ function toGame(){ $('title').style.display = 'none'; $('game').classList.add('o
 $('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, selS === 'me'); };
 $('tutBtn').onclick = () => { unlock(); toGame(); newTutorial(); };
 $('resumeBtn').onclick = () => { toGame(); render(); if (S.phase === 'trickEnd') wait(600, endTrick); else if (S.phase === 'play') proceed(); else showRound(); };
-function sndLabel(){ $('sndBtn1').textContent = `音：${sound ? 'オン' : 'オフ'}`; $('sndBtn2').textContent = `音：${sound ? 'オン' : 'オフ'}`; }
-$('sndBtn1').onclick = $('sndBtn2').onclick = () => { sound = !sound; sndLabel(); unlock(); };
+function sndLabel(){
+  const on = v => v ? 'オン' : 'オフ';
+  $('musBtn1').textContent = $('musBtn2').textContent = `音楽：${on(music)}`;
+  $('sndBtn1').textContent = $('sndBtn2').textContent = `効果音：${on(sound)}`;
+}
+$('sndBtn1').onclick = $('sndBtn2').onclick = () => { sound = !sound; sndLabel(); saveAudioPref(); unlock(); if (sound) setTimeout(() => sfx('card'), 30); };
+$('musBtn1').onclick = $('musBtn2').onclick = () => { music = !music; sndLabel(); saveAudioPref(); auUnlock(); music ? bgmStart() : bgmStop(); };
 function unlock(){ if (!sound || audio) return; try { audio = new Audio('snd/poppo.mp3'); audio.volume = 1; audio.load(); } catch (e) {} }
 const open = id => $(id).classList.add('on');
 $('rulesBtn1').onclick = () => open('ovRules');
@@ -802,12 +878,12 @@ $('rankBtn1').onclick = () => {
   open('ovRank'); showRankList(); };
 
 /* ---------------- 保存（同じ画面で続きから） ---------------- */
-window.claude?.hot?.snapshot?.(() => ({S, sound, speed}));
+window.claude?.hot?.snapshot?.(() => ({S, sound, music, speed}));
 function start(d){
-  if (d && d.S){ S = d.S; sound = d.sound ?? true; speed = d.speed ?? 1; sndLabel(); if (!S.tut && S.phase !== 'gameEnd') $('resumeBtn').hidden = false; }
+  if (d && d.S){ S = d.S; sound = d.sound ?? sound; music = d.music ?? music; speed = d.speed ?? 1; sndLabel(); if (!S.tut && S.phase !== 'gameEnd') $('resumeBtn').hidden = false; }
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
-window.__hato = {get S(){ return S; }, newGame, toGame, newTutorial};
+window.__hato = {get S(){ return S; }, get AU(){ return AU; }, newGame, toGame, newTutorial};
 }
 </script>
 </body>
