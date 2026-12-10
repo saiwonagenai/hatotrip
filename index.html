@@ -434,6 +434,7 @@ function scoreRound(){
   S.last = S.score.map((s, p) => s - before[p]);
   S.hist.push({round:r, rows:Array.from({length:n}, (_, p) => ({bid:S.bid[p], won:S.won[p], delta:S.last[p], why:why[p].join('、'), total:S.score[p]}))});
   S.phase = S.tut ? 'tutEnd' : S.round === n ? 'gameEnd' : 'roundEnd';
+  crowd(S.phase === 'gameEnd' ? 'cheer' : 'clap');
   window.__onRound?.(JSON.parse(JSON.stringify(S)));
   render(); showRound();
 }
@@ -559,7 +560,8 @@ function auInit(){
     try { const ab = await (await fetch(url)).arrayBuffer();
           AU.buf[k] = await new Promise((ok, ng) => AU.ctx.decodeAudioData(ab, ok, ng)); } catch (e) {}
   };
-  Promise.all([load('card', 'snd/card.wav'), load('cube', 'snd/cube.wav'), load('win', 'snd/win.wav')]);
+  Promise.all([load('card', 'snd/card.wav'), load('cube', 'snd/cube.wav'), load('win', 'snd/win.wav'),
+               load('clap', 'snd/clap.mp3'), load('cheer', 'snd/cheer.mp3')]);
   load('bgm', 'snd/bgm.mp3').then(bgmStart);
   return AU.ctx;
 }
@@ -603,6 +605,11 @@ function sfx(k, vol = 1){
   if (!c || !AU.buf[k] || c.state !== 'running') return;
   const s = c.createBufferSource(), g = c.createGain();
   s.buffer = AU.buf[k]; g.gain.value = vol; s.connect(g); g.connect(AU.seGain); s.start();
+}
+function crowd(k){                       // ラウンド終了＝拍手、ゲーム終了＝歓声
+  if (!sound || window.__auto || !AU.ctx) return;
+  duckBgm(k === 'cheer' ? 3.0 : 2.4);
+  sfx(k, k === 'cheer' ? 0.9 : 0.8);
 }
 function saveAudioPref(){ try { localStorage.setItem('hatoAudio', JSON.stringify({music, sound})); } catch (e) {} }
 try { const a = JSON.parse(localStorage.getItem('hatoAudio') || 'null'); if (a){ music = a.music !== false; sound = a.sound !== false; } } catch (e) {}
