@@ -50,8 +50,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg button{min-height:48px;border:3px solid #cfe3f7;background:#fff;border-radius:14px;font-weight:800}
 .seg button[aria-pressed=true]{border-color:var(--navy);background:var(--yel)}
-.seg button:disabled{cursor:default;color:inherit}
-.seg button:disabled[aria-pressed=false]{opacity:.45}
 .q{font-weight:700;font-size:14px;text-align:left}
 .big{min-height:54px;border:0;border-radius:16px;background:var(--navy);color:#fff;font-size:19px;font-weight:800;box-shadow:0 4px 0 #0b1d47}
 .big:active{transform:translateY(2px);box-shadow:0 2px 0 #0b1d47}
@@ -72,13 +70,6 @@ button{font:inherit;color:inherit;cursor:pointer}
       <div class="seg" id="segN">
         <button data-n="4" aria-pressed="true">4人戦</button>
         <button data-n="3" aria-pressed="false">3人戦</button>
-      </div>
-      <div id="hatoQ" hidden>
-        <div class="q">いちばん最近、ハトを見ましたか？</div>
-        <div class="seg" id="segS">
-          <button data-s="me" aria-pressed="false" disabled>見た（自分から）</button>
-          <button data-s="rnd" aria-pressed="true" disabled>見てない（ランダム）</button>
-        </div>
       </div>
       <button class="big" id="startBtn">はじめる</button>
       <button class="tut" id="tutBtn">はじめての方は：遊びながらルールを覚える練習</button>
@@ -696,17 +687,10 @@ function askBid(p){
 }
 
 /* ---------------- タイトル・設定 ---------------- */
-let selN = 4;                                     // スタートプレイヤーはいつもランダム（「ハトを見ましたか？」は選べない）
-// 「ハトを見ましたか？」は、一度でもランキングに登録した人にだけ出す
-function hasRanked(){
-  try { return localStorage.getItem('hatoRanked') === '1' || !!localStorage.getItem('hatoName'); } catch (e) { return false; }
-}
-function markRanked(){ try { localStorage.setItem('hatoRanked', '1'); } catch (e) {} showHatoQ(); }
-function showHatoQ(){ if ($('hatoQ')) $('hatoQ').hidden = !hasRanked(); }
+let selN = 4;                                     // スタートプレイヤーはいつもランダム
 function seg(id, attr, set){ $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
   $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset[attr]); }); }
 seg('segN', 'n', v => selN = +v);
-showHatoQ();
 function toTitle(){ clearTimeout(timer); $('game').classList.remove('on'); $('title').style.display = 'grid'; $('resumeBtn').hidden = !(S && !S.tut && S.phase !== 'gameEnd'); }
 function toGame(){ $('title').style.display = 'none'; $('game').classList.add('on'); }
 $('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, false); };
@@ -882,7 +866,6 @@ function setupRankBox(n, score, last){
         $('rkResult').innerHTML = `<p class="rknote">${msg}${place ? `（いま${place}位）` : ''}</p>` + tbl;
         if ($('xShare') && place) $('xShare').href = shareHref(n, score, place);
         $('rkGo').textContent = '登録しました';
-        markRanked();
         return;
       } catch (e) { if (e && e.code === 'invalid_argument') RK.writable = false; }
     }
@@ -891,7 +874,6 @@ function setupRankBox(n, score, last){
       ? `<p class="rknote">${shared ? 'みんなのランキングに登録できなかったので、この端末に記録しました。' : 'この端末に記録しました。'}</p>` + rankTable(localList(n).slice(0, 10), e => e.at === at, false)
       : '<p class="rknote">この端末には記録できませんでした。</p>';
     $('rkGo').textContent = ok ? '登録しました' : '登録できませんでした';
-    if (ok) markRanked();
   };
 }
 seg('segR', 'n', v => { rankN = +v; showRankList(); });
