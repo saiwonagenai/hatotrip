@@ -71,10 +71,12 @@ button{font:inherit;color:inherit;cursor:pointer}
         <button data-n="4" aria-pressed="true">4人戦</button>
         <button data-n="3" aria-pressed="false">3人戦</button>
       </div>
-      <div class="q">いちばん最近、ハトを見ましたか？</div>
-      <div class="seg" id="segS">
-        <button data-s="me" aria-pressed="true">見た（自分から）</button>
-        <button data-s="rnd" aria-pressed="false">見てない</button>
+      <div id="hatoQ" hidden>
+        <div class="q">いちばん最近、ハトを見ましたか？</div>
+        <div class="seg" id="segS">
+          <button data-s="me" aria-pressed="false">見た（自分から）</button>
+          <button data-s="rnd" aria-pressed="true">見てない（ランダム）</button>
+        </div>
       </div>
       <button class="big" id="startBtn">はじめる</button>
       <button class="tut" id="tutBtn">はじめての方は：遊びながらルールを覚える練習</button>
@@ -230,7 +232,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div></div>
 <div class="ov" id="ovRules"><div class="dlg rules">
   <h2>ルール</h2>
-  <p>毎ラウンド、自分が取るトリック数を予想して<strong>ぴったり</strong>当てるトリックテイキングです。ラウンド数は人数と同じ。1ラウンドは8トリック、切り札なしで始まります。3人戦は各色の4を抜いた24枚で遊びます。</p>
+  <p>毎ラウンド、自分が取るトリック数を予想して<strong>ぴったり</strong>当てるトリックテイキングです。ラウンドは人数と同じ回数。1ラウンドは8トリック、切り札なしで始まります。3人戦は各色の4を抜いた24枚で遊びます。</p>
   <h3>カードを出す</h3>
   <ul>
     <li>リードの人から時計回りに1枚ずつ。リードと同じ色があれば必ず出します（マストフォロー）。</li>
@@ -249,10 +251,10 @@ button{font:inherit;color:inherit;cursor:pointer}
   <ul>
     <li>ぴったり：ビッド＋順番ボーナス（4人戦 1番目3・2番目2・3番目1・4番目0／3人戦 2・1・0）。</li>
     <li>はずれ：本人は0点。ほかの全員に、はずした人の順番ボーナスと同じ点が入ります。</li>
-    <li>0ビッド成功：ビッドエリアの駒の数×いまのラウンド数。</li>
-    <li>0ビッド失敗：ほかの計算のあと、累計をラウンド数で割ります（切り捨て）。</li>
+    <li>0ビッド成功：ビッドエリアの駒の数×何ラウンド目か。</li>
+    <li>0ビッド失敗：ほかの計算のあと、累計を何ラウンド目かで割ります（切り捨て）。</li>
   </ul>
-  <p>人数分のラウンドを終えて合計点がいちばん高い人の勝ち。同点なら最終ラウンドの得点が高い人の勝ちです。</p>
+  <p>人数分のラウンドを終えて合計点がいちばん高い人の勝ち。同点なら最終ラウンドの得点が高い人の勝ちです（0ビッドの失敗で点が減った人は、0点として比べます）。</p>
   <div class="row2"><button class="big" data-close="ovRules">閉じる</button></div>
 </div></div>
 <div class="ov" id="ovMenu"><div class="dlg">
@@ -448,8 +450,8 @@ function showTut(){
     <ul class="tutx">
       <li><b>あなた</b>：ビッド2が<b>ぴったり</b>。2＋順番ボーナス★1＝3点。さらに黒ハトがはずしたので＋2。</li>
       <li><b>黒ハト</b>：ビッド1なのに2トリック取ったので<b>はずれ</b>で0点。はずした人の順番ボーナス（1番目なので★2）は、<b>ほかの全員</b>に入ります。</li>
-      <li><b>青ハト</b>：最後まで駒を置かなかったので<b>0ビッド</b>。1トリックも取らなかったので成功。<b>ビッドエリアの駒の数2×ラウンド数1</b>＝2点。取ってしまったら、ラウンドの終わりに累計点をラウンド数で割られます。</li>
-      <li>本番は<b>手札8枚・1ラウンド8トリック</b>。ラウンド数は人数と同じで、合計点がいちばん高い人の勝ちです。3人戦は各色の4を抜いた24枚で遊びます。</li>
+      <li><b>青ハト</b>：最後まで駒を置かなかったので<b>0ビッド</b>。1トリックも取らなかったので成功。<b>ビッドエリアの駒の数2×1ラウンド目の1</b>＝2点。取ってしまったら、ラウンドの終わりに累計点を何ラウンド目かの数で割られます。</li>
+      <li>本番は<b>手札8枚・1ラウンド8トリック</b>。ラウンドは人数と同じ回数で、合計点がいちばん高い人の勝ちです。3人戦は各色の4を抜いた24枚で遊びます。</li>
     </ul>
     <div class="row2"><button class="big" id="playReal">本番を遊ぶ</button><button class="ghost" id="tutAgain">もう一度練習</button></div>`;
   $('ovRound').classList.add('on');
@@ -462,9 +464,10 @@ function showRound(){
   let order = [...Array(S.n).keys()];
   let tops = [];
   if (end){
-    order.sort((a,b) => S.score[b] - S.score[a] || S.last[b] - S.last[a]);
+    const lastT = p => Math.max(0, S.last[p]);      // 0ビッドの失敗で減った人は0点として比べる
+    order.sort((a,b) => S.score[b] - S.score[a] || lastT(b) - lastT(a));
     const best = order[0];
-    tops = order.filter(p => S.score[p] === S.score[best] && S.last[p] === S.last[best]);
+    tops = order.filter(p => S.score[p] === S.score[best] && lastT(p) === lastT(best));
   }
   const rows = order.map(p => { const x = h.rows[p];
     const bid = x.bid ? `${x.bid.n}<span class="why">${x.bid.order}番目</span>` : '0';
@@ -478,7 +481,7 @@ function showRound(){
   $('roundBox').innerHTML = `${head}<table class="res"><thead><tr><th>プレイヤー</th><th class="n">ビッド</th><th class="n">取った</th><th class="n">得点</th><th class="n">合計</th></tr></thead><tbody>${rows}</tbody></table>${end ? '<div class="rkbox" id="rkbox"></div>' : ''}
     <div class="row2">${end ? `<button class="big" id="againBtn">もう一度</button><button class="ghost" id="toTitle">タイトルへ</button>` : `<button class="big" id="nextBtn">ラウンド${h.round + 1}へ</button>`}</div>`;
   $('ovRound').classList.add('on');
-  if (end) setupRankBox(S.n, S.score[0], S.last[0]);
+  if (end) setupRankBox(S.n, S.score[0], Math.max(0, S.last[0]));
   if (end){ $('againBtn').onclick = () => { $('ovRound').classList.remove('on'); newGame(S.n, false); };
     $('toTitle').onclick = () => { $('ovRound').classList.remove('on'); toTitle(); }; }
   else $('nextBtn').onclick = () => { $('ovRound').classList.remove('on'); S.round++; startRound(); };
@@ -691,11 +694,18 @@ function askBid(p){
 }
 
 /* ---------------- タイトル・設定 ---------------- */
-let selN = 4, selS = 'me';
+let selN = 4, selS = 'rnd';                       // スタートプレイヤーはふだんランダム
+// 「ハトを見ましたか？」は、一度でもランキングに登録した人にだけ出す
+function hasRanked(){
+  try { return localStorage.getItem('hatoRanked') === '1' || !!localStorage.getItem('hatoName'); } catch (e) { return false; }
+}
+function markRanked(){ try { localStorage.setItem('hatoRanked', '1'); } catch (e) {} showHatoQ(); }
+function showHatoQ(){ if ($('hatoQ')) $('hatoQ').hidden = !hasRanked(); }
 function seg(id, attr, set){ $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
   $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset[attr]); }); }
 seg('segN', 'n', v => selN = +v);
 seg('segS', 's', v => selS = v);
+showHatoQ();
 function toTitle(){ clearTimeout(timer); $('game').classList.remove('on'); $('title').style.display = 'grid'; $('resumeBtn').hidden = !(S && !S.tut && S.phase !== 'gameEnd'); }
 function toGame(){ $('title').style.display = 'none'; $('game').classList.add('on'); }
 $('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, selS === 'me'); };
@@ -748,7 +758,7 @@ if (!FS) (async () => {
   finally {
     RK.ready = true;
     if ($('ovRank').classList.contains('on')) showRankList();
-    if ($('rkbox') && !$('rkbox').dataset.done && S && S.phase === 'gameEnd') setupRankBox(S.n, S.score[0], S.last[0]);
+    if ($('rkbox') && !$('rkbox').dataset.done && S && S.phase === 'gameEnd') setupRankBox(S.n, S.score[0], Math.max(0, S.last[0]));
   }
 })();
 function clean(d, id){
@@ -871,6 +881,7 @@ function setupRankBox(n, score, last){
         $('rkResult').innerHTML = `<p class="rknote">${msg}${place ? `（いま${place}位）` : ''}</p>` + tbl;
         if ($('xShare') && place) $('xShare').href = shareHref(n, score, place);
         $('rkGo').textContent = '登録しました';
+        markRanked();
         return;
       } catch (e) { if (e && e.code === 'invalid_argument') RK.writable = false; }
     }
@@ -879,6 +890,7 @@ function setupRankBox(n, score, last){
       ? `<p class="rknote">${shared ? 'みんなのランキングに登録できなかったので、この端末に記録しました。' : 'この端末に記録しました。'}</p>` + rankTable(localList(n).slice(0, 10), e => e.at === at, false)
       : '<p class="rknote">この端末には記録できませんでした。</p>';
     $('rkGo').textContent = ok ? '登録しました' : '登録できませんでした';
+    if (ok) markRanked();
   };
 }
 seg('segR', 'n', v => { rankN = +v; showRankList(); });
