@@ -768,7 +768,8 @@ function clean(d, id){
   return {id, name:String(x.name ?? '').slice(0, NAME_MAX) || '名なしのハト', score:Math.round(score),
           last:Number.isFinite(last) ? Math.round(last) : 0, at:String(x.at ?? '')};
 }
-const byRank = (a, b) => b.score - a.score || b.last - a.last || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+const atMs = v => Date.parse(v) || 0;
+const byRank = (a, b) => b.score - a.score || atMs(b.at) - atMs(a.at);   // 同じ点数なら、新しい記録が上
 /* Firestore（REST。SDKを読み込まずに済む） */
 async function fsPost(url, body){
   const r = await within(fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}));
@@ -778,7 +779,7 @@ async function fsPost(url, body){
 const fsv = v => v == null ? null : v.integerValue != null ? Number(v.integerValue) : v.doubleValue != null ? Number(v.doubleValue) : (v.stringValue ?? v.timestampValue ?? null);
 async function fsList(n){
   const res = await fsPost(`${FS_BASE}:runQuery?key=${encodeURIComponent(FS.key)}`,
-    {structuredQuery:{from:[{collectionId:'scores' + n}], orderBy:[{field:{fieldPath:'score'}, direction:'DESCENDING'}], limit:30}});
+    {structuredQuery:{from:[{collectionId:'scores' + n}], orderBy:[{field:{fieldPath:'score'}, direction:'DESCENDING'}], limit:100}});
   return (Array.isArray(res) ? res : []).filter(x => x && x.document).map(x => { const f = x.document.fields || {};
     return clean({name:fsv(f.name), score:fsv(f.score), last:fsv(f.last), at:fsv(f.at)}, String(x.document.name || '').split('/').pop()); })
     .filter(Boolean).sort(byRank);
@@ -805,7 +806,7 @@ function localAdd(n, e){
 function rankTable(list, hi, del){
   if (!list.length) return '<p class="rkempty">まだ記録がありません。</p>';
   return `<table class="res rk"><thead><tr><th class="n">順位</th><th>なまえ</th><th class="n">点数</th>${del ? '<th></th>' : ''}</tr></thead><tbody>` +
-    list.map(e => { const r = list.findIndex(x => x.score === e.score && x.last === e.last) + 1;
+    list.map(e => { const r = list.findIndex(x => x.score === e.score) + 1;
       return `<tr class="${hi(e) ? 'hi' : ''}"><td class="n">${r}</td><td>${esc(e.name)}</td><td class="n"><b>${e.score}</b></td>` +
         (del ? `<td class="n"><button class="rkdel" data-id="${esc(e.id)}">削除</button></td>` : '') + '</tr>'; }).join('') + '</tbody></table>';
 }
@@ -876,7 +877,7 @@ function setupRankBox(n, score, last){
         }
         let tbl = '', place = 0;
         try { const all = await sharedList(n); const me = all.find(hi);
-              if (me) place = all.findIndex(x => x.score === me.score && x.last === me.last) + 1;
+              if (me) place = all.findIndex(x => x.score === me.score) + 1;
               tbl = rankTable(all.slice(0, 10), hi, false); }
         catch (e) { tbl = '<p class="rknote">ランキングをいまは読み込めませんでした。</p>'; }
         $('rkResult').innerHTML = `<p class="rknote">${msg}${place ? `（いま${place}位）` : ''}</p>` + tbl;
