@@ -50,6 +50,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg button{min-height:48px;border:3px solid #cfe3f7;background:#fff;border-radius:14px;font-weight:800}
 .seg button[aria-pressed=true]{border-color:var(--navy);background:var(--yel)}
+.seg button:disabled{cursor:default;color:inherit}
+.seg button:disabled[aria-pressed=false]{opacity:.45}
 .q{font-weight:700;font-size:14px;text-align:left}
 .big{min-height:54px;border:0;border-radius:16px;background:var(--navy);color:#fff;font-size:19px;font-weight:800;box-shadow:0 4px 0 #0b1d47}
 .big:active{transform:translateY(2px);box-shadow:0 2px 0 #0b1d47}
@@ -74,8 +76,8 @@ button{font:inherit;color:inherit;cursor:pointer}
       <div id="hatoQ" hidden>
         <div class="q">いちばん最近、ハトを見ましたか？</div>
         <div class="seg" id="segS">
-          <button data-s="me" aria-pressed="false">見た（自分から）</button>
-          <button data-s="rnd" aria-pressed="true">見てない（ランダム）</button>
+          <button data-s="me" aria-pressed="false" disabled>見た（自分から）</button>
+          <button data-s="rnd" aria-pressed="true" disabled>見てない（ランダム）</button>
         </div>
       </div>
       <button class="big" id="startBtn">はじめる</button>
@@ -694,7 +696,7 @@ function askBid(p){
 }
 
 /* ---------------- タイトル・設定 ---------------- */
-let selN = 4, selS = 'rnd';                       // スタートプレイヤーはふだんランダム
+let selN = 4;                                     // スタートプレイヤーはいつもランダム（「ハトを見ましたか？」は選べない）
 // 「ハトを見ましたか？」は、一度でもランキングに登録した人にだけ出す
 function hasRanked(){
   try { return localStorage.getItem('hatoRanked') === '1' || !!localStorage.getItem('hatoName'); } catch (e) { return false; }
@@ -704,11 +706,10 @@ function showHatoQ(){ if ($('hatoQ')) $('hatoQ').hidden = !hasRanked(); }
 function seg(id, attr, set){ $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
   $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset[attr]); }); }
 seg('segN', 'n', v => selN = +v);
-seg('segS', 's', v => selS = v);
 showHatoQ();
 function toTitle(){ clearTimeout(timer); $('game').classList.remove('on'); $('title').style.display = 'grid'; $('resumeBtn').hidden = !(S && !S.tut && S.phase !== 'gameEnd'); }
 function toGame(){ $('title').style.display = 'none'; $('game').classList.add('on'); }
-$('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, selS === 'me'); };
+$('startBtn').onclick = () => { unlock(); toGame(); newGame(selN, false); };
 $('tutBtn').onclick = () => { unlock(); toGame(); newTutorial(); };
 $('resumeBtn').onclick = () => { toGame(); render(); if (S.phase === 'trickEnd') wait(600, endTrick); else if (S.phase === 'play') proceed(); else showRound(); };
 function sndLabel(){
