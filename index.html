@@ -76,23 +76,13 @@ button{font:inherit;color:inherit;cursor:pointer}
         <button data-n="3" aria-pressed="false">3人戦</button>
       </div>
       <div id="zrBox" hidden>
-        <div class="q">はずした人の点が入る人（試し）</div>
-        <div class="seg" id="segM">
-          <button data-m="all" aria-pressed="true">ほかの全員（いま）</button>
-          <button data-m="bid" aria-pressed="false">ビッドした人だけ</button>
-        </div>
-        <div class="q">0ビッド失敗のルール（試し）</div>
-        <div class="seg" id="segZ">
-          <button data-z="div" aria-pressed="true">いまのルール</button>
-          <button data-z="zero" aria-pressed="false">そのラウンド0点</button>
-        </div>
         <div class="q">0ビッド成功の点（試し）</div>
         <div class="seg seg3" id="segZS">
           <button data-s="cubes" aria-pressed="true">駒×R（いま）</button>
           <button data-s="r2" aria-pressed="false">R×2点</button>
           <button data-s="r1" aria-pressed="false">R×1点</button>
         </div>
-        <p class="zrnote">「ビッドした人だけ」：はずした人の順番ボーナスは、駒を置いた人（ほかにはずした人も含む）にだけ入り、0ビッドの人には入りません。Rは「何ラウンド目か」です。「R×2点」なら第3ラウンドの成功で6点、ほかの人のビッドの数には左右されません。「そのラウンド0点」：0ビッドに失敗したら、そのラウンドの得点は0点です（ほかの人の外れで入る点ももらえません）。「いま」以外のルールで遊んだ結果は、ランキングに登録されません。</p>
+        <p class="zrnote">Rは「何ラウンド目か」です。「R×2点」なら第3ラウンドの成功で6点、ほかの人のビッドの数には左右されません。「いま」以外のルールで遊んだ結果は、ランキングに登録されません。</p>
       </div>
       <button class="big" id="startBtn">はじめる</button>
       <button class="tut" id="tutBtn">はじめての方は：遊びながらルールを覚える練習</button>
@@ -276,11 +266,11 @@ button{font:inherit;color:inherit;cursor:pointer}
   <h3>得点（ラウンドの終わり）</h3>
   <ul>
     <li>ぴったり：ビッド＋順番ボーナス（4人戦 1番目3・2番目2・3番目1・4番目0／3人戦 2・1・0）。</li>
-    <li>はずれ：本人は0点。ほかの全員に、はずした人の順番ボーナスと同じ点が入ります。</li>
+    <li>はずれ：本人は0点。ビッドしたほかの人（ほかにはずした人も）に、はずした人の順番ボーナスと同じ点が入ります。0ビッドの人には入りません。</li>
     <li>0ビッド成功：ビッドエリアの駒の数×何ラウンド目か。</li>
-    <li>0ビッド失敗：ほかの計算のあと、累計を何ラウンド目かで割ります（切り捨て）。</li>
+    <li>0ビッド失敗：そのラウンドは0点。</li>
   </ul>
-  <p>人数分のラウンドを終えて合計点がいちばん高い人の勝ち。同点なら最終ラウンドの得点が高い人の勝ちです（0ビッドの失敗で点が減った人は、0点として比べます）。</p>
+  <p>人数分のラウンドを終えて合計点がいちばん高い人の勝ち。同点なら最終ラウンドの得点が高い人の勝ちです。</p>
   <div class="row2"><button class="big" data-close="ovRules">閉じる</button></div>
 </div></div>
 <div class="ov" id="ovMenu"><div class="dlg">
@@ -322,7 +312,7 @@ const bonusArr = () => S.n === 4 ? [3,2,1,0] : [2,1,0];
 /* ---------------- ゲームの流れ ---------------- */
 function newGame(n, startMe){
   S = {n, round:1, start: startMe ? 0 : Math.floor(Math.random()*n), score:Array(n).fill(0), last:Array(n).fill(0), hist:[], phase:'play', tricks:8, tut:null,
-       zr: TEST_MODE && selZ === 'zero' ? 'zero' : 'div', zs: TEST_MODE ? selZS : 'cubes', zm: TEST_MODE ? selM : 'all'};
+       zs: TEST_MODE ? selZS : 'cubes'};
   startRound();
 }
 /* ---- 練習モード：決まった手札と動きで、説明を読みながら1ラウンド（4トリック）---- */
@@ -456,7 +446,7 @@ function scoreRound(){
     if (!b || S.won[p] === b.n) continue;
     const amt = B[b.order-1];
     if (!amt) continue;
-    for (let q = 0; q < n; q++) if (q !== p && (S.zm !== 'bid' || S.bid[q])){ gain[q] += amt; why[q].push(`${SEATS[p].name}のはずれ ＋${amt}`); }   // 試し：ビッドした人だけ
+    for (let q = 0; q < n; q++) if (q !== p && S.bid[q]){ gain[q] += amt; why[q].push(`${SEATS[p].name}のはずれ ＋${amt}`); }   // 外れの点はビッドした人だけ（0ビッドの人には入らない）
   }
   for (let p = 0; p < n; p++) if (!S.bid[p] && S.won[p] === 0){
     if (S.zs === 'r2'){ gain[p] += 2 * r; why[p].push(`0ビッド成功 ${r}R×2`); }          // 試しのルール
@@ -465,10 +455,7 @@ function scoreRound(){
   }
   const before = S.score.slice();
   for (let p = 0; p < n; p++) S.score[p] += gain[p];
-  for (let p = 0; p < n; p++) if (!S.bid[p] && S.won[p] > 0){
-    if (S.zr === 'zero'){ S.score[p] = before[p]; why[p].push('0ビッド失敗：このラウンドは0点'); }     // 試しのルール
-    else { const was = S.score[p]; S.score[p] = Math.floor(was / r); why[p].push(`0ビッド失敗 ${was}÷${r}`); }
-  }
+  for (let p = 0; p < n; p++) if (!S.bid[p] && S.won[p] > 0) why[p].push('0ビッド失敗（0点）');   // 0ビッドに失敗したら、そのラウンドは0点
   S.last = S.score.map((s, p) => s - before[p]);
   S.hist.push({round:r, rows:Array.from({length:n}, (_, p) => ({bid:S.bid[p], won:S.won[p], delta:S.last[p], why:why[p].join('、'), total:S.score[p]}))});
   S.phase = S.tut ? 'tutEnd' : S.round === n ? 'gameEnd' : 'roundEnd';
@@ -483,8 +470,8 @@ function showTut(){
   $('roundBox').innerHTML = `<h2>練習の結果</h2><table class="res"><thead><tr><th>プレイヤー</th><th class="n">ビッド</th><th class="n">取った</th><th class="n">得点</th></tr></thead><tbody>${rows}</tbody></table>
     <ul class="tutx">
       <li><b>あなた</b>：ビッド2が<b>ぴったり</b>。2＋順番ボーナス★1＝3点。さらに黒ハトがはずしたので＋2。</li>
-      <li><b>黒ハト</b>：ビッド1なのに2トリック取ったので<b>はずれ</b>で0点。はずした人の順番ボーナス（1番目なので★2）は、<b>ほかの全員</b>に入ります。</li>
-      <li><b>青ハト</b>：最後まで駒を置かなかったので<b>0ビッド</b>。1トリックも取らなかったので成功。<b>ビッドエリアの駒の数2×1ラウンド目の1</b>＝2点。取ってしまったら、ラウンドの終わりに累計点を何ラウンド目かの数で割られます。</li>
+      <li><b>黒ハト</b>：ビッド1なのに2トリック取ったので<b>はずれ</b>で0点。はずした人の順番ボーナス（1番目なので★2）は、<b>ビッドしたほかの人</b>に入ります（0ビッドの人には入りません）。</li>
+      <li><b>青ハト</b>：最後まで駒を置かなかったので<b>0ビッド</b>。1トリックも取らなかったので成功。<b>ビッドエリアの駒の数2×1ラウンド目の1</b>＝2点。1トリックでも取ってしまったら、そのラウンドは0点です。</li>
       <li>本番は<b>手札8枚・1ラウンド8トリック</b>。ラウンドは人数と同じ回数で、合計点がいちばん高い人の勝ちです。3人戦は各色の4を抜いた24枚で遊びます。</li>
     </ul>
     <div class="row2"><button class="big" id="playReal">本番を遊ぶ</button><button class="ghost" id="tutAgain">もう一度練習</button></div>`;
@@ -497,7 +484,7 @@ function showRound(){
   const h = S.hist[S.hist.length - 1], end = S.phase === 'gameEnd';
   let order = [...Array(S.n).keys()];
   let tops = [];
-  const lastT = p => Math.max(0, S.last[p]);        // 0ビッドの失敗で減った人は0点として比べる
+  const lastT = p => S.last[p];                     // 同点なら最終ラウンドの得点で比べる
   if (end){
     order.sort((a,b) => S.score[b] - S.score[a] || lastT(b) - lastT(a));
     const best = order[0];
@@ -512,7 +499,7 @@ function showRound(){
     const me = tops.includes(0);
     head = `<h2>${me ? (tops.length > 1 ? '引き分け！' : 'あなたの勝ち！') : SEATS[tops[0]].name + 'の勝ち'}</h2><p>${S.n}人戦・全${S.n}ラウンド終了。${me ? 'いい旅でした。' : '次の旅こそ。'}</p>`;
   } else head = `<h2>ラウンド${h.round}の結果</h2>`;
-  const trial = S.zr === 'zero' || (S.zs && S.zs !== 'cubes') || S.zm === 'bid';
+  const trial = !!(S.zs && S.zs !== 'cubes');
   if (trial) head = head.replace('</h2>', '<span class="zrtag">試しルール</span></h2>');
   // 自分の結果をまとめて目立たせる
   const mine = h.rows[0], myHit = mine.bid ? mine.won === mine.bid.n : mine.won === 0;
@@ -523,7 +510,7 @@ function showRound(){
   $('roundBox').innerHTML = `${head}${myBox}<table class="res"><thead><tr><th>プレイヤー</th><th class="n">ビッド</th><th class="n">取った</th><th class="n">得点</th><th class="n">合計</th></tr></thead><tbody>${rows}</tbody></table>${end ? (trial ? '<p class="rknote">試しのルールで遊んだので、ランキングには登録されません。</p>' : '<div class="rkbox" id="rkbox"></div>') : ''}
     <div class="row2">${end ? `<button class="big" id="againBtn">もう一度</button><button class="ghost" id="toTitle">タイトルへ</button>` : `<button class="big" id="nextBtn">ラウンド${h.round + 1}へ</button>`}</div>`;
   $('ovRound').classList.add('on');
-  if (end && !trial) setupRankBox(S.n, S.score[0], Math.max(0, S.last[0]));
+  if (end && !trial) setupRankBox(S.n, S.score[0], S.last[0]);
   if (end){ $('againBtn').onclick = () => { $('ovRound').classList.remove('on'); newGame(S.n, false); };
     $('toTitle').onclick = () => { $('ovRound').classList.remove('on'); toTitle(); }; }
   else $('nextBtn').onclick = () => { $('ovRound').classList.remove('on'); S.round++; startRound(); };
@@ -737,23 +724,17 @@ function askBid(p){
 
 /* ---------------- タイトル・設定 ---------------- */
 let selN = 4;                                     // スタートプレイヤーはいつもランダム
-// 試しのルール（0ビッド失敗＝そのラウンド0点）。URLの最後に #test を付けて開いたときだけ選べる
+// 試しのルール（0ビッド成功の点）。URLの最後に #test を付けて開いたときだけ選べる
 const TEST_MODE = /(^|[#?&])test\b/.test(location.hash + location.search);
-let selZ = 'div', selZS = 'cubes', selM = 'all';
+let selZS = 'cubes';
 function seg(id, attr, set){ $(id).querySelectorAll('button').forEach(b => b.onclick = () => {
   $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); set(b.dataset[attr]); }); }
 seg('segN', 'n', v => selN = +v);
-seg('segZ', 'z', v => { selZ = v; try { localStorage.setItem('hatoZR', v); } catch (e) {} });
 seg('segZS', 's', v => { selZS = v; try { localStorage.setItem('hatoZS', v); } catch (e) {} });
-seg('segM', 'm', v => { selM = v; try { localStorage.setItem('hatoZM', v); } catch (e) {} });
 if (TEST_MODE){
-  try { selZ = localStorage.getItem('hatoZR') === 'zero' ? 'zero' : 'div'; } catch (e) {}
   $('zrBox').hidden = false;
-  $('segZ').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.z === selZ));
   try { const v = localStorage.getItem('hatoZS'); if (v === 'r2' || v === 'r1') selZS = v; } catch (e) {}
   $('segZS').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === selZS));
-  try { selM = localStorage.getItem('hatoZM') === 'bid' ? 'bid' : 'all'; } catch (e) {}
-  $('segM').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === selM));
 }
 function toTitle(){ clearTimeout(timer); $('game').classList.remove('on'); $('title').style.display = 'grid'; $('resumeBtn').hidden = !(S && !S.tut && S.phase !== 'gameEnd'); }
 function toGame(){ $('title').style.display = 'none'; $('game').classList.add('on'); }
